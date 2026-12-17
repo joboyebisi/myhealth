@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Builds
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Model Weights (large Hugging Face checkpoints for firectl)
+weights/
+*.safetensors
+*.bin
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+npm-debug.log*
+*.log

@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+:root {
+  --mh-canvas: #f6f8f7;
+  --mh-surface: #ffffff;
+  --mh-tint: #ebf4f2;
+  --mh-tint-warm: #fbf7f0;
+  --mh-border: #dfe7e5;
+  --mh-ink: #0f1d1e;
+  --mh-muted: #506466;
+  --mh-primary: #0b6b63;
+  --mh-primary-hover: #08554f;
+  --mh-accent: #1d4ed8;
+  --mh-amber: #b45309;
+  --mh-amber-bg: #fef3c7;
+  --mh-danger: #be123c;
+  --mh-danger-bg: #ffe4e6;
+  --mh-safe: #047857;
+  --mh-safe-bg: #d1fae5;
+}
+
+html,
+body {
+  background-color: var(--mh-canvas);
+  color: var(--mh-ink);
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars for clinical rails */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd8d5;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

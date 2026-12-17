@@ -1,0 +1,9 @@
+{
+  "name": "myHealth",
+  "short_name": "myHealth",
+  "description": "Connected clinician workstation and daily patient care companion powered by MedGemma 2 on Fireworks AI.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f8f7",
+  "theme_color": "#0b6b63"
+}
