@@ -16,7 +16,7 @@
 
 ## 2. Connecting Your Local Coding Harness to Fireworks Nexus
 
-> **Windows Note:** Run the Nexus CLI installer from **Git Bash** (PowerShell can alter shell script line endings). Requires Node.js 22+ (verified on this workstation: Node `v24.15.0`).
+> **Windows Note:** Run the Nexus CLI installer from **Git Bash**. It requires Node.js 22+. Fireworks also offers [Nexus Desktop](https://docs.fireworks.ai/nexus/desktop) on Windows x64.
 
 ### Step 1: Install Nexus CLI & Sign In
 ```bash
@@ -24,6 +24,8 @@
 curl -fsSL https://nexus.fireworks.ai/install.sh | bash
 nexus login
 ```
+
+Approve the browser sign-in for your Nexus account. Nexus accounts are separate from Fireworks Platform accounts used for application inference.
 
 ### Step 2: Connect Your Installed Harness
 Close desktop IDE apps (`Cursor` / `VS Code`) before connecting, then reopen them to see **`auto` (Nexus Auto)** in the model picker:
@@ -51,7 +53,7 @@ nexus claude
 nexus codex status
 nexus cursor status
 
-# Revert harness config byte-for-byte anytime:
+# Disconnect and restore settings managed by Nexus:
 nexus codex off
 nexus cursor off
 ```
@@ -60,12 +62,12 @@ nexus cursor off
 
 ## 3. Pulling Verifiable Cost & Estimated Savings Reports
 
-After coding through Fireworks Nexus, pull per-model token counts, cache hit rates, actual cost, and estimated savings vs. frontier baseline using our workspace scripts:
+After coding through Fireworks Nexus, use an authorized Nexus account key with these scripts to query usage, public list-price cost, and estimated savings against the baseline model. Reports default to personal usage (`SELF`). Account admins can use `-Scope ACCOUNT` in PowerShell, pass `ACCOUNT` as the eighth Bash argument, or add `scope=ACCOUNT` to the route query. Grouping by user requires account scope. See the [Query Usage Savings API](https://docs.fireworks.ai/api-reference/query-usage-savings).
 
 ### Windows (PowerShell)
 ```powershell
-$env:FIREWORKS_ACCOUNT_ID = "your-account-id"
-$env:FIREWORKS_API_KEY    = "fw_your_key"
+$env:FIREWORKS_NEXUS_ACCOUNT_ID = "your-account-id"
+$env:FIREWORKS_NEXUS_API_KEY    = "fw_your_key"
 
 # Query savings since myHealth project start (2026-12-17) grouped by MODEL
 .\scripts\query-nexus-savings.ps1
@@ -76,13 +78,14 @@ $env:FIREWORKS_API_KEY    = "fw_your_key"
 
 ### macOS / Linux (Bash)
 ```bash
-export FIREWORKS_ACCOUNT_ID="your-account-id"
-export FIREWORKS_API_KEY="fw_your_key"
+export FIREWORKS_NEXUS_ACCOUNT_ID="your-account-id"
+export FIREWORKS_NEXUS_API_KEY="fw_your_key"
 bash scripts/query-nexus-savings.sh 2026 12 17 2026 12 18 MODEL
 ```
 
 ### Server API Route (Inside myHealth)
-When `FIREWORKS_API_KEY` and `FIREWORKS_ACCOUNT_ID` are set in `apps/web/.env.local`, you can also inspect savings safely server-side:
+Set `FIREWORKS_NEXUS_API_KEY`, `FIREWORKS_NEXUS_ACCOUNT_ID`, and a separate random `NEXUS_SAVINGS_ACCESS_TOKEN` in `apps/web/.env.local`. Send the access token only from a trusted reporting client:
 ```text
 GET /api/ai/nexus-savings?start=2026-12-17&end=2026-12-18&groupBy=MODEL
+Authorization: Bearer <NEXUS_SAVINGS_ACCESS_TOKEN>
 ```

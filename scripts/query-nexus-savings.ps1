@@ -9,27 +9,37 @@ param(
   [int]$EndDay = 18,
   [ValidateSet("MODEL", "DAY", "USER")]
   [string]$GroupBy = "MODEL",
-  [string]$OutMarkdown = ""
+  [string]$OutMarkdown = "",
+  [ValidateSet("SELF", "ACCOUNT")]
+  [string]$Scope = "SELF"
 )
 
 $ErrorActionPreference = "Stop"
 
-if (-not $env:FIREWORKS_ACCOUNT_ID -or -not $env:FIREWORKS_API_KEY) {
-  Write-Error "Set both `$env:FIREWORKS_ACCOUNT_ID and `$env:FIREWORKS_API_KEY before running."
+if (-not $env:FIREWORKS_NEXUS_ACCOUNT_ID -or -not $env:FIREWORKS_NEXUS_API_KEY) {
+  Write-Error "Set both `$env:FIREWORKS_NEXUS_ACCOUNT_ID and `$env:FIREWORKS_NEXUS_API_KEY before running."
 }
 
-$uri = "https://api.fireworks.ai/v1/accounts/$($env:FIREWORKS_ACCOUNT_ID)/usageSavings:query"
+$uri = "https://api.fireworks.ai/v1/accounts/$($env:FIREWORKS_NEXUS_ACCOUNT_ID)/usageSavings:query"
 $payload = @{
   startDate = @{ year = $StartYear; month = $StartMonth; day = $StartDay }
   endDate   = @{ year = $EndYear; month = $EndMonth; day = $EndDay }
-  groupBy   = @($GroupBy)
-} | ConvertTo-Json -Depth 4
+  scope     = $Scope
+}
+if ($GroupBy -eq "DAY") {
+  $payload.timeDimension = "DAY"
+} elseif ($GroupBy -eq "USER" -and $Scope -eq "SELF") {
+  throw "USER grouping requires ACCOUNT scope."
+} else {
+  $payload.groupBy = @($GroupBy.ToUpperInvariant())
+}
+$payload = $payload | ConvertTo-Json -Depth 4
 
-Write-Host "Querying Fireworks Nexus usage savings ($StartYear-$StartMonth-$StartDay to $EndYear-$EndMonth-$EndDay, groupBy=$GroupBy)..." -ForegroundColor Cyan
+Write-Host "Querying Fireworks Nexus usage savings ($StartYear-$StartMonth-$StartDay to $EndYear-$EndMonth-$EndDay, scope=$Scope, groupBy=$GroupBy)..." -ForegroundColor Cyan
 
 $response = Invoke-RestMethod -Method Post `
   -Uri $uri `
-  -Headers @{ Authorization = "Bearer $($env:FIREWORKS_API_KEY)" } `
+  -Headers @{ Authorization = "Bearer $($env:FIREWORKS_NEXUS_API_KEY)" } `
   -ContentType "application/json" `
   -Body $payload
 
@@ -40,8 +50,9 @@ if ($OutMarkdown) {
   $md = @(
     "# Fireworks Nexus Usage & Savings Report",
     "",
-    "- **Generated:** 2026-12-17",
+    "- **Generated:** $(Get-Date -Format 'yyyy-MM-dd')",
     "- **Window:** $StartYear-$StartMonth-$StartDay to $EndYear-$EndMonth-$EndDay",
+    "- **Scope:** ``$Scope``",
     "- **Grouped By:** ``$GroupBy``",
     "",
     "````json",
