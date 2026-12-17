@@ -20,6 +20,9 @@ weights/
 *.safetensors
 *.bin
 
+# Local CLI tooling (e.g. firectl.exe downloaded for MedGemma deployment)
+tools/
+
 # OS & Logs
 .DS_Store
 Thumbs.db
