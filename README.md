@@ -61,6 +61,23 @@ Open [http://localhost:3000](http://localhost:3000) to explore both `/clinician`
 - [Product Specification & UX Blueprint](docs/PRODUCT_SPEC.md)
 - [System & AI Architecture](docs/ARCHITECTURE.md)
 - [Deploying MedGemma 2 on Fireworks AI](docs/FIREWORKS_MEDGEMMA_DEPLOY.md)
+- [Fireworks Nexus Coding-Agent Workflow & Savings Reporting](docs/FIREWORKS_NEXUS_WORKFLOW.md)
+
+### Fireworks Nexus Coding-Agent Setup & Savings Tracking
+
+Connect local coding harnesses (`codex`, `cursor`, `vscode`, `claude`) to **Fireworks Nexus** (`auto` or pinned open models) and pull verifiable per-model savings reports since `2026-12-17`:
+
+```bash
+# Install & sign in (use Git Bash on Windows)
+curl -fsSL https://nexus.fireworks.ai/install.sh | bash
+nexus login
+nexus codex   # or: nexus cursor / nexus vscode / nexus claude
+```
+
+```powershell
+# Pull per-model cost, cache hit rate & estimated savings
+.\scripts\query-nexus-savings.ps1 -GroupBy MODEL
+```
 
 ---
 
