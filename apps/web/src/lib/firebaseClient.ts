@@ -61,9 +61,20 @@ export async function signOutPatient(): Promise<void> {
   await signOut(getAuth(app()));
 }
 
-export async function patientIdToken(): Promise<string | null> {
-  if (!googleSignInReady()) return null;
-  const user = getAuth(app()).currentUser;
-  if (!user) return null;
-  return user.getIdToken();
+export function patientIdToken(): Promise<string | null> {
+  if (!googleSignInReady()) return Promise.resolve(null);
+  const auth = getAuth(app());
+  if (auth.currentUser) return auth.currentUser.getIdToken();
+  return new Promise((resolve) => {
+    const timeout = setTimeout(() => {
+      unsubscribe();
+      resolve(auth.currentUser ? auth.currentUser.getIdToken() : null);
+    }, 4000);
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (!user) return;
+      clearTimeout(timeout);
+      unsubscribe();
+      resolve(user.getIdToken());
+    });
+  });
 }
