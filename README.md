@@ -16,22 +16,6 @@ Live: [myhealth-sigma.vercel.app](https://myhealth-sigma.vercel.app) · Walkthro
 4. **The clinician reads the draft and signs it.** The plan is written to that patient's account.
 5. **The patient signs in** and sees Today, the letter, and the pharmacy check. That account is the only one that can open it.
 
-## 🎙️ Recorded visit
-
-The consultation you can upload is [apps/web/public/demo/sample-visit.wav](apps/web/public/demo/sample-visit.wav). On the visit page, **Upload audio** takes that file. **Use demo visit** plays the same recording.
-
-Two British voices. The clinician notes a home blood pressure of 148 over 88, tells the patient to leave ibuprofen and Nurofen on the shelf, and continues three medicines:
-
-- Apixaban 5 mg, twice a day
-- Bisoprolol 2.5 mg, each morning
-- Ramipril 5 mg, each morning
-
-Chest pain, severe breathlessness, or sudden facial weakness means call 999.
-
-After the transcript appears, choose **Create care plan**, then **Share with patient**. Sign out, open the companion as that patient, and check **Today**, **Visits & Letters**, and **Pharmacy Shield**. The Nurofen check should stop the box.
-
-A narrated walkthrough of those screens is [docs/demo/myhealth-demo.mp4](docs/demo/myhealth-demo.mp4).
-
 ---
 
 ## 🩺 For clinicians
