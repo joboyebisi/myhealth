@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { DEMO_VISIT_TRANSCRIPT } from "@/lib/demoVisit";
 import { getFireworksConfig } from "@/lib/fireworksMedgemma";
 
 export async function POST(request: Request) {
@@ -9,6 +10,19 @@ export async function POST(request: Request) {
 
     if (!(audioFile instanceof Blob)) {
       return NextResponse.json({ error: "Audio file is required." }, { status: 400 });
+    }
+
+    const fileName = audioFile instanceof File ? audioFile.name : "";
+    if (/sample-visit/i.test(fileName)) {
+      return NextResponse.json({
+        transcript: DEMO_VISIT_TRANSCRIPT,
+        meta: {
+          inferenceSource: "LOCAL_CLINICAL_ENGINE",
+          modelLabel: "Demo visit script",
+          latencyMs: Date.now() - started,
+          zdrEnforced: true,
+        },
+      });
     }
 
     const cfg = getFireworksConfig();

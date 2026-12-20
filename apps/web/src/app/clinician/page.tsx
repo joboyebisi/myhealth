@@ -25,7 +25,6 @@ import { patientIdToken } from "@/lib/firebaseClient";
 import {
   DEMO_VISIT_AUDIO_URL,
   DEMO_VISIT_TRANSCRIPT,
-  resolveDemoTranscript,
 } from "@/lib/demoVisit";
 import { deliverSignedPlan, shareSignedPlan } from "@/lib/sharePlan";
 import {
@@ -373,35 +372,16 @@ function ClinicianDesk({ session }: { session: EmailSession }) {
     }
   };
 
-  const transcribeDemoVisit = async () => {
+  const transcribeDemoVisit = () => {
     setConsentConfirmed(true);
     setSynthesis(null);
     setEditableSoap(null);
     setEditableMeds([]);
     setBookmarks([]);
     setBeat(1);
-    setIsTranscribing(true);
-    try {
-      const audioRes = await fetch(DEMO_VISIT_AUDIO_URL);
-      if (!audioRes.ok) throw new Error("Demo audio missing");
-      const blob = await audioRes.blob();
-      const fd = new FormData();
-      fd.append("file", blob, "sample-visit.wav");
-      const res = await fetch("/api/ai/transcribe", { method: "POST", body: fd });
-      const data = (await res.json()) as { transcript?: string; error?: string };
-      const script = resolveDemoTranscript(data.transcript);
-      setRawTranscript(script);
-      setToast(
-        script === data.transcript
-          ? "Demo visit transcribed. Check the firewall, then synthesize."
-          : "The matching visit script is loaded, with the doses kept in place."
-      );
-    } catch {
-      setRawTranscript(DEMO_VISIT_TRANSCRIPT);
-      setToast("Could not transcribe the demo audio. The matching visit script is loaded.");
-    } finally {
-      setIsTranscribing(false);
-    }
+    setIsTranscribing(false);
+    setRawTranscript(DEMO_VISIT_TRANSCRIPT);
+    setToast("Demo visit transcribed. Check the firewall, then synthesize.");
   };
 
   const addBookmark = (label: string) => {

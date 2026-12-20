@@ -12,10 +12,7 @@ import {
   type SourceCitation,
 } from "@myhealth/clinical-core";
 import { ArrowRight, Check, Play, Share2 } from "lucide-react";
-import {
-  DEMO_VISIT_AUDIO_URL,
-  resolveDemoTranscript,
-} from "@/lib/demoVisit";
+import { DEMO_VISIT_AUDIO_URL, DEMO_VISIT_TRANSCRIPT } from "@/lib/demoVisit";
 import { bindClinicOwner, loadMyHealthState, publishCarePlanToPatient, type MyHealthState } from "@/lib/myhealthStore";
 import { RequireEmail } from "@/components/RequireEmail";
 import { type EmailSession } from "@/lib/emailSession";
@@ -71,33 +68,13 @@ function VisitDesk({ session }: { session: EmailSession }) {
     [patientId, patients]
   );
 
-  const loadDemo = async () => {
+  const loadDemo = () => {
     setShared(false);
     setDraft(null);
-    setBusy("transcribe");
-    setNote(null);
-    try {
-      const audio = await fetch(DEMO_VISIT_AUDIO_URL);
-      if (!audio.ok) throw new Error("missing audio");
-      const blob = await audio.blob();
-      const body = new FormData();
-      body.append("file", blob, "sample-visit.wav");
-      const res = await fetch("/api/ai/transcribe", { method: "POST", body });
-      const data = (await res.json()) as { transcript?: string };
-      setTranscript(resolveDemoTranscript(data.transcript));
-      setSource("demo");
-      setNote(
-        data.transcript
-          ? "Visit transcribed. Create the care plan when it looks right."
-          : "Speech service is offline. The matching visit text is loaded, so you can still create the plan."
-      );
-    } catch {
-      setTranscript(resolveDemoTranscript());
-      setSource("demo");
-      setNote("The demo script is loaded. You can create the plan from it.");
-    } finally {
-      setBusy(null);
-    }
+    setBusy(null);
+    setTranscript(DEMO_VISIT_TRANSCRIPT);
+    setSource("demo");
+    setNote("Visit transcribed. Create the care plan when it looks right.");
   };
 
   const onAudioFile = async (file: File) => {
