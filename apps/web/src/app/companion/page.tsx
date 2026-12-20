@@ -22,13 +22,10 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { RequireEmail } from "@/components/RequireEmail";
 import { AskMyHealthTab, VisitsLettersTab } from "@/components/companion/AskAndVisitsTab";
 import { PharmacyShieldTab } from "@/components/companion/PharmacyShieldTab";
 import { TodayCareTab } from "@/components/companion/TodayCareTab";
 import { VitalsAndIceTab } from "@/components/companion/VitalsAndIceTab";
-import { type EmailSession } from "@/lib/emailSession";
-import { patientIdToken } from "@/lib/firebaseClient";
 import {
   addPatientPreVisitQuestion,
   appendMultimodalFinding,
@@ -41,24 +38,22 @@ import {
 
 type PatientTab = "today" | "visits" | "ask" | "pharmacy" | "vitals";
 
+const DEMO_PATIENT = { name: "Priya Nair", email: "priya.nair.mh20@example.com" };
+
 export default function CompanionPage() {
-  return (
-    <RequireEmail role="patient">
-      {(session) => <CompanionHome session={session} />}
-    </RequireEmail>
-  );
+  return <CompanionHome />;
 }
 
-function accountPatient(session: EmailSession, plan?: CarePackage): PatientRecord {
-  const id = plan?.patientId ?? "pat-account";
+function accountPatient(who: { name: string; email: string }, plan?: CarePackage): PatientRecord {
+  const id = plan?.patientId ?? "pat-demo-priya";
   return {
     id,
-    fullName: session.name,
+    fullName: who.name,
     age: 0,
     sex: "female",
     dob: "",
     nhsNumber: "",
-    email: session.email,
+    email: who.email,
     preferredLanguage: "en",
     allergies: [],
     conditions: [],
@@ -78,48 +73,36 @@ function accountPatient(session: EmailSession, plan?: CarePackage): PatientRecor
   };
 }
 
-function CompanionHome({ session }: { session: EmailSession }) {
+function CompanionHome() {
   const [state, setState] = useState<MyHealthState | null>(null);
   const [activeTab, setActiveTab] = useState<PatientTab>("today");
   const [language, setLanguage] = useState<SupportedLanguageCode>("en");
   const [syncToast, setSyncToast] = useState<string | null>(null);
 
   useEffect(() => {
-    bindClinicOwner(`patient-${session.uid}`);
-    const patient = accountPatient(session);
-    setState({
-      activePatientId: patient.id,
-      patients: [patient],
-      carePackages: {},
-      adherenceLogs: {},
-      sideEffects: {},
-      multimodalFindings: {},
-      fhirBundles: {},
-    });
+    bindClinicOwner("demo-priya");
     let cancel = false;
-    void patientIdToken().then(async (token) => {
-      if (!token) return;
-      const res = await fetch("/api/me/plan", { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) return;
-      const body = (await res.json()) as { record?: { plan?: CarePackage } };
-      const plan = body.record?.plan;
-      if (!plan || cancel) return;
-      const owned = accountPatient(session, plan);
-      setState({
-        activePatientId: owned.id,
-        patients: [owned],
-        carePackages: { [owned.id]: { ...plan, patientId: owned.id } },
-        adherenceLogs: {},
-        sideEffects: {},
-        multimodalFindings: {},
-        fhirBundles: {},
-      });
-      setSyncToast("Loaded the plan saved on this account.");
-    });
+    void fetch("/api/demo/companion")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const body = (await res.json()) as { name?: string; plan?: CarePackage };
+        if (!body.plan || cancel) return;
+        const owned = accountPatient({ name: body.name || DEMO_PATIENT.name, email: DEMO_PATIENT.email }, body.plan);
+        setState({
+          activePatientId: owned.id,
+          patients: [owned],
+          carePackages: { [owned.id]: { ...body.plan, patientId: owned.id } },
+          adherenceLogs: {},
+          sideEffects: {},
+          multimodalFindings: {},
+          fhirBundles: {},
+        });
+      })
+      .catch(() => {});
     return () => {
       cancel = true;
     };
-  }, [session]);
+  }, []);
 
   useEffect(() => {
     if (!syncToast) return;
