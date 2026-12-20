@@ -1,39 +1,77 @@
 # myHealth
 
-**Calm clinical intelligence. Clear daily care.**
-
-Patients leave a short visit with a letter and a bag of medicines. A wrong dose, or a warning they never heard, can cause real harm. myHealth keeps the clinician in charge: they sign the plan, and that plan is what the patient, the pharmacy check, and the dose reminders use.
+MyHealth uses AI to turn doctor visits into simple, clear care plans. It helps doctors take notes and checks prescriptions for safety, while keeping patients informed every day.
 
 > The clinician signs off. Patients get plain letters, dose locks, and pharmacy alerts. Emergencies never reach the model.
+
+Live: [myhealth-sigma.vercel.app](https://myhealth-sigma.vercel.app) · Walkthrough: [docs/demo/myhealth-demo.mp4](docs/demo/myhealth-demo.mp4) · Code: [github.com/joboyebisi/myhealth](https://github.com/joboyebisi/myhealth)
 
 ---
 
 ## 🎧 What a visit looks like
 
-1. **A clinician creates an account** with their own email and opens the visit.
-2. **They add a patient** using the email on that patient's account.
-3. **The consultation is captured.** A sample recording is available, spoken in two British voices with a pause between each turn.
-4. **The clinician signs the plan.** It is written only to that patient's account.
-5. **The patient signs in** and sees Today, the letter, and the pharmacy check. No other account can open it.
+1. **The clinician signs in** with their own email and opens an empty list.
+2. **They add a patient** by the email on that patient's account.
+3. **The consultation is captured.** A demo recording, in two British voices, is there to play.
+4. **The clinician reads the draft and signs it.** The plan is written to that patient's account.
+5. **The patient signs in** and sees Today, the letter, and the pharmacy check. That account is the only one that can open it.
 
-Google sign-in is not required. The sign-in screen does not list anyone else's name.
+## 🎙️ Recorded visit
+
+The consultation you can upload is [apps/web/public/demo/sample-visit.wav](apps/web/public/demo/sample-visit.wav). On the visit page, **Upload audio** takes that file. **Use demo visit** plays the same recording.
+
+Two British voices. The clinician notes a home blood pressure of 148 over 88, tells the patient to leave ibuprofen and Nurofen on the shelf, and continues three medicines:
+
+- Apixaban 5 mg, twice a day
+- Bisoprolol 2.5 mg, each morning
+- Ramipril 5 mg, each morning
+
+Chest pain, severe breathlessness, or sudden facial weakness means call 999.
+
+After the transcript appears, choose **Create care plan**, then **Share with patient**. Sign out, open the companion as that patient, and check **Today**, **Visits & Letters**, and **Pharmacy Shield**. The Nurofen check should stop the box.
+
+A narrated walkthrough of those screens is [docs/demo/myhealth-demo.mp4](docs/demo/myhealth-demo.mp4).
 
 ---
 
 ## 🩺 For clinicians
 
-- **Queue.** Only the patients this clinician added. Another clinician's list is not here.
-- **Capture.** Record the room, or play the demo visit. The waveform, bookmarks, and transcript stay on the page.
-- **Checked sums.** NEWS2, CKD-EPI 2021 eGFR, CHA₂DS₂-VASc, and BMI run in TypeScript. The model does not do the arithmetic.
-- **Sign once.** The SOAP note keeps the line it came from. Signing publishes a FHIR R4 bundle onto that patient's account.
+- **Queue.** The patients this clinician added, and no one else's.
+- **Capture.** Record the room, or play the demo visit. Waveform, bookmarks, and transcript stay on the page.
+- **Checked sums.** NEWS2, CKD-EPI 2021 eGFR, CHA₂DS₂-VASc, and BMI run in TypeScript.
+- **Sign once.** Each line in the note keeps the words it came from. Signing publishes a FHIR R4 bundle to that patient's account.
 
 ## 🏠 For a patient, at home
 
-- **Today.** The doses for this morning and evening, a lock that blocks a second dose too soon, and a plain note from the doctor.
-- **Letter.** The clinic letter in everyday words, with a short glossary, and the same note in Yorùbá, اردو, Español, Polski, ਪੰਜਾਬੀ, or العربية.
-- **Ask.** Questions are answered from the signed plan. Chest pain, severe breathlessness, and the other red flags go to 999, 911, or 111, not to the model.
+- **Today.** Morning and evening doses, a lock that blocks a second dose too soon, and a plain note from the doctor.
+- **Letter.** The clinic letter in everyday words, a short glossary, and the same note in Yorùbá, اردو, Español, Polski, ਪੰਜਾਬੀ, or العربية.
+- **Ask.** Answers come from the signed plan. Chest pain, severe breathlessness, and the other red flags go to 999, 911, or 111.
 - **Pharmacy.** A box photo, a barcode, or a typed name. The check catches the wrong strength, a modified-release mix-up, and ibuprofen on top of apixaban or ramipril.
 - **ICE card.** A high-contrast card for paramedics, including when the phone is offline.
+
+---
+
+## 🧰 Built on
+
+**Tech stack**
+
+- Next.js 15
+- React 19
+- TypeScript
+- Tailwind CSS 4
+- Firebase Authentication
+- Supabase Postgres
+- Vercel
+- FHIR R4
+- `@myhealth/clinical-core`
+
+**AI models**
+
+- Fireworks Whisper v3 Turbo
+- Google MedGemma 2 26B MoE, on Fireworks
+- Google MedGemma 2 E4B, on Fireworks
+- Google EmbeddingGemma for Biomedicine, on Hugging Face
+- DeepSeek V4 Flash, GLM 5.3, and GLM 5.3 Flash, on Fireworks Nexus
 
 ---
 
@@ -41,21 +79,20 @@ Google sign-in is not required. The sign-in screen does not list anyone else's n
 
 - The Fireworks key stays on the server. Completions are stateless, with zero data retention.
 - Names, NHS numbers, and the other Safe Harbor identifiers are removed in the browser and checked again before anything is sent.
-- Calculators, the emergency guard, barcode reading, and the interaction checks live in `@myhealth/clinical-core`. They do not depend on a model being online.
+- Calculators, the emergency guard, barcode reading, and the interaction checks live in `@myhealth/clinical-core`. They keep working when the model is offline.
 
-MedGemma on Fireworks is optional. If it is not callable, the local clinical engine still builds the plan.
+On Vercel, Supabase is required. A serverless disk does not keep accounts.
 
 ---
 
 ## 📊 Fireworks Nexus
 
-Nexus is the coding-agent route used to build myHealth. It is not the clinical runtime, and patient details are not sent through it.
+Nexus is how the code was written. The figures below are from account `joboyebisi-by80lbvro`.
 
 | | |
 | --- | --- |
 | Project | **myHealth** |
 | Repository | https://github.com/joboyebisi/myhealth |
-| Nexus account | `joboyebisi-by80lbvro` |
 | Window | 1–20 December 2026 (usage fell on 17 December) |
 | Compared with | Claude Opus |
 | Spent | $0.36 |
@@ -64,7 +101,7 @@ Nexus is the coding-agent route used to build myHealth. It is not the clinical r
 | Cache hit rate | 93.5% |
 | Tokens | 467,031 in · 59,707 out · 6,719,233 read from cache |
 
-Routed models: DeepSeek V4 Flash, GLM 5.3, and GLM 5.3 Flash. The breakdown and the query script are in [Fireworks Nexus workflow](docs/FIREWORKS_NEXUS_WORKFLOW.md).
+Screenshots: [savings](docs/evidence/nexus-savings.png) · [usage](docs/evidence/nexus-usage.png). The query script is in [Fireworks Nexus workflow](docs/FIREWORKS_NEXUS_WORKFLOW.md).
 
 ---
 
@@ -78,9 +115,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Create a clinician account on [the visit](http://localhost:3000/visit), add a patient by their account email, then sign that patient in on [the companion](http://localhost:3000/companion).
 
-Accounts and signed plans are stored in Supabase (`supabase/patient_records.sql`) when `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set. On Vercel those two values are required. Locally, the same records sit in `apps/web/data/` until Supabase is connected.
+Accounts and signed plans are stored in Supabase (`supabase/patient_records.sql`) when `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set. Locally, the same records sit in `apps/web/data/` until Supabase is connected.
 
-Copy `apps/web/.env.example` to `apps/web/.env.local` only if you want live Fireworks, Firebase email accounts beyond the two demos, or Supabase. The demo above runs without those keys.
+Copy `apps/web/.env.example` to `apps/web/.env.local` for live Fireworks, Firebase email sign-in, or Supabase.
 
 Further reading:
 
@@ -91,6 +128,6 @@ Further reading:
 
 ---
 
-myHealth is a clinician-in-the-loop companion. It does not diagnose, and it does not change a prescription on its own. In an emergency, call **999** (UK) or **911** (US).
+myHealth documents the visit, explains it, and checks the medicine. Diagnosis, and any change to a prescription, stay with the clinician. In an emergency, call **999** (UK) or **911** (US).
 
 Licensed under [Apache 2.0](LICENSE). Project started 2026-12-17.
