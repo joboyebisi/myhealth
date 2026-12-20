@@ -55,9 +55,8 @@ export default function HomePage() {
           </h1>
 
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-[var(--mh-muted)] sm:text-lg">
-            myHealth connects clinicians and patients in one verified loop — combining ambient
-            MedGemma 2 SOAP synthesis and deterministic risk calculators with a warm daily patient
-            companion, 7-language letter simplifier, and offline pharmacy safety shield.
+            A clinician signs the plan. The patient then has plain letters, dose locks, and pharmacy
+            alerts. Each account sees only its own records.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">

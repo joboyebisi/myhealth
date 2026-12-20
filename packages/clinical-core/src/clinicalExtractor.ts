@@ -125,6 +125,8 @@ export function getClinicalGuidelineCitations(text: string): SourceCitation[] {
 const NOT_A_PRESCRIPTION =
   /\b(avoid|stop|stopped|never|allergic|allergy|reaction|swelling|do not|don't|must not|not take|after)\b/i;
 
+const STRENGTH = /(\d+(?:\.\d+)?)\s*(mg|mcg|milligrams?|micrograms?|ml|units)\b/i;
+
 function drugMentions(transcript: string): Array<{ index: number; length: number }> {
   const spans: Array<{ index: number; length: number }> = [];
   const names = DRUG_KNOWLEDGE_CATALOG.flatMap((entry) => [entry.generic, ...entry.brands]);
@@ -138,6 +140,13 @@ function drugMentions(transcript: string): Array<{ index: number; length: number
   return spans.sort((a, b) => a.index - b.index);
 }
 
+/** A full stop, not the dot inside 2.5. */
+function lastSentenceBreak(text: string): number {
+  const matches = [...text.matchAll(/(?<!\d)\.(?!\d)|[!?\n]/g)];
+  const last = matches.at(-1);
+  return last?.index ?? -1;
+}
+
 /** Words that belong to this medicine, not the next drug in the same sentence. */
 function clauseForDrug(
   transcript: string,
@@ -148,16 +157,11 @@ function clauseForDrug(
   const previous = [...spans].reverse().find((span) => span.index + span.length <= start);
   let from = Math.max(previous ? previous.index + previous.length : 0, start - 48);
   const before = transcript.slice(from, start);
-  const breakAt = Math.max(
-    before.lastIndexOf("."),
-    before.lastIndexOf("!"),
-    before.lastIndexOf("?"),
-    before.lastIndexOf("\n")
-  );
+  const breakAt = lastSentenceBreak(before);
   if (breakAt >= 0) from += breakAt + 1;
   let to = next ? next.index : Math.min(transcript.length, start + 96);
   const after = transcript.slice(start, to);
-  const sentenceEnd = after.search(/[.!?\n]/);
+  const sentenceEnd = lastSentenceBreak(after);
   if (sentenceEnd >= 0) to = start + sentenceEnd;
   return transcript.slice(from, to);
 }
@@ -178,14 +182,17 @@ export function extractMedicationsFromTranscript(transcript: string): Medication
         const before = nameAt > 0 ? text.slice(0, nameAt) : "";
         return (
           !NOT_A_PRESCRIPTION.test(before) &&
-          /(\d+(?:\.\d+)?)\s*(mg|mcg|ml|units)\b/i.test(text)
+          STRENGTH.test(text)
         );
       });
     if (!clause) continue;
 
-    const strengthMatch = clause.match(/(\d+(?:\.\d+)?)\s*(mg|mcg|ml|units)\b/i);
+    const strengthMatch = clause.match(STRENGTH);
     const strengthMg = strengthMatch ? Number(strengthMatch[1]) : 0;
-    const strengthUnit = (strengthMatch?.[2]?.toLowerCase() ?? "mg") as MedicationInstruction["strengthUnit"];
+    const rawUnit = strengthMatch?.[2]?.toLowerCase() ?? "mg";
+    const strengthUnit = (
+      rawUnit.startsWith("milli") ? "mg" : rawUnit.startsWith("micro") ? "mcg" : rawUnit
+    ) as MedicationInstruction["strengthUnit"];
     if (!strengthMg) continue;
 
     const isMr = /\b(modified[\s-]release|slow[\s-]release|mr|sr|xl)\b/i.test(clause);

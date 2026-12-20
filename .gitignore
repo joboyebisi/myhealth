@@ -26,6 +26,10 @@ tools/
 # Signed visit knowledge base (local, not for git)
 apps/web/data/
 
+# Voice-build scraps and Supabase CLI cache
+apps/web/public/demo/_voice_build/
+supabase/.temp/
+
 # OS & Logs
 .DS_Store
 Thumbs.db

@@ -35,8 +35,28 @@ export interface MyHealthState {
   };
 }
 
-const STORAGE_KEY = "myhealth_state_v1_20261217";
-const CHANNEL_NAME = "myhealth-care-bus-v1";
+const CHANNEL_NAME = "myhealth-care-bus-v2";
+let clinicOwnerUid = "";
+
+export function bindClinicOwner(uid: string) {
+  clinicOwnerUid = uid;
+}
+
+export function emptyClinicState(): MyHealthState {
+  return {
+    activePatientId: "",
+    patients: [],
+    carePackages: {},
+    adherenceLogs: {},
+    sideEffects: {},
+    multimodalFindings: {},
+    fhirBundles: {},
+  };
+}
+
+function storageKey(): string {
+  return `myhealth.clinic.v2.${clinicOwnerUid || "unsigned"}`;
+}
 
 function buildInitialState(): MyHealthState {
   const patients = SAMPLE_CLINICAL_CASES.map((c) => c.patient);
@@ -97,29 +117,33 @@ function getChannel(): BroadcastChannel | null {
 }
 
 export function loadMyHealthState(): MyHealthState {
-  if (typeof window === "undefined") return buildInitialState();
+  if (typeof window === "undefined" || !clinicOwnerUid) return emptyClinicState();
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const initial = buildInitialState();
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
-      return initial;
-    }
+    const raw = window.localStorage.getItem(storageKey());
+    if (!raw) return emptyClinicState();
     const parsed = JSON.parse(raw) as MyHealthState;
-    if (!Array.isArray(parsed.patients) || parsed.patients.length === 0) {
-      return buildInitialState();
-    }
+    if (!Array.isArray(parsed.patients)) return emptyClinicState();
     return parsed;
   } catch {
-    return buildInitialState();
+    return emptyClinicState();
   }
 }
 
 export function saveMyHealthState(next: MyHealthState): MyHealthState {
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      getChannel()?.postMessage({ type: "STATE_UPDATED", payload: next });
+      window.localStorage.setItem(storageKey(), JSON.stringify(next));
+      getChannel()?.postMessage({ type: "STATE_UPDATED", ownerUid: clinicOwnerUid, payload: next });
+      const owner = clinicOwnerUid;
+      void import("@/lib/firebaseClient").then(async ({ patientIdToken }) => {
+        const token = await patientIdToken();
+        if (!token || owner !== clinicOwnerUid) return;
+        await fetch("/api/clinic/panel", {
+          method: "PUT",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ panel: next }),
+        });
+      }).catch(() => {});
     } catch {
       // Storage quota fallback
     }
@@ -128,8 +152,7 @@ export function saveMyHealthState(next: MyHealthState): MyHealthState {
 }
 
 export function resetMyHealthState(): MyHealthState {
-  const fresh = buildInitialState();
-  return saveMyHealthState(fresh);
+  return saveMyHealthState(emptyClinicState());
 }
 
 export function subscribeMyHealthState(onUpdate: (state: MyHealthState) => void): () => void {
@@ -137,13 +160,13 @@ export function subscribeMyHealthState(onUpdate: (state: MyHealthState) => void)
 
   const ch = getChannel();
   const handleChannel = (ev: MessageEvent) => {
-    if (ev.data?.type === "STATE_UPDATED" && ev.data.payload) {
+    if (ev.data?.type === "STATE_UPDATED" && ev.data.ownerUid === clinicOwnerUid && ev.data.payload) {
       onUpdate(ev.data.payload as MyHealthState);
     }
   };
 
   const handleStorage = (ev: StorageEvent) => {
-    if (ev.key === STORAGE_KEY && ev.newValue) {
+    if (ev.key === storageKey() && ev.newValue) {
       try {
         onUpdate(JSON.parse(ev.newValue) as MyHealthState);
       } catch {

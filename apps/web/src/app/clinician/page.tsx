@@ -19,12 +19,15 @@ import {
   type SoapDraft,
   type SourceCitation,
 } from "@myhealth/clinical-core";
+import { RequireEmail } from "@/components/RequireEmail";
+import { type EmailSession } from "@/lib/emailSession";
+import { patientIdToken } from "@/lib/firebaseClient";
 import {
   DEMO_VISIT_AUDIO_URL,
-  DEMO_VISIT_PATIENT_ID,
   DEMO_VISIT_TRANSCRIPT,
+  resolveDemoTranscript,
 } from "@/lib/demoVisit";
-import { shareSignedPlan } from "@/lib/sharePlan";
+import { deliverSignedPlan, shareSignedPlan } from "@/lib/sharePlan";
 import {
   ArrowRight,
   Bookmark,
@@ -51,6 +54,7 @@ import { ClinicQueueRail } from "@/components/clinician/ClinicQueueRail";
 import { ClinicalDecisionRail } from "@/components/clinician/ClinicalDecisionRail";
 import {
   appendMultimodalFinding,
+  bindClinicOwner,
   getSampleTranscriptForPatient,
   loadMyHealthState,
   publishCarePlanToPatient,
@@ -80,6 +84,14 @@ interface SynthesisResponse {
 }
 
 export default function ClinicianPage() {
+  return (
+    <RequireEmail role="clinician">
+      {(session) => <ClinicianDesk session={session} />}
+    </RequireEmail>
+  );
+}
+
+function ClinicianDesk({ session }: { session: EmailSession }) {
   const [state, setState] = useState<MyHealthState | null>(null);
   const [beat, setBeat] = useState<EncounterBeat>(1);
 
@@ -119,9 +131,19 @@ export default function ClinicianPage() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
+    bindClinicOwner(session.uid);
     const initial = loadMyHealthState();
     setState(initial);
-    setRawTranscript(getSampleTranscriptForPatient(initial.activePatientId));
+    setRawTranscript("");
+    void patientIdToken().then(async (token) => {
+      if (!token) return;
+      const res = await fetch("/api/clinic/panel", { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const body = (await res.json()) as { panel?: MyHealthState | null };
+      if (!body.panel || !Array.isArray(body.panel.patients)) return;
+      bindClinicOwner(session.uid);
+      setState(saveMyHealthState(body.panel));
+    });
 
     const unsub = subscribeMyHealthState((next) => {
       setState(next);
@@ -130,7 +152,7 @@ export default function ClinicianPage() {
       }
     });
     return unsub;
-  }, []);
+  }, [session.uid]);
 
   useEffect(() => {
     if (!toast) return;
@@ -184,10 +206,42 @@ export default function ClinicianPage() {
     return auditMedicationListSafety(medsToCheck, activePatient.allergies).alerts;
   }, [activePatient, editableMeds, state]);
 
-  if (!state || !activePatient) {
+  if (!state) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center text-sm text-[var(--mh-muted)]">
         Loading Clinician Workstation...
+      </div>
+    );
+  }
+
+  if (!activePatient) {
+    return (
+      <div className="mx-auto grid max-w-5xl gap-4 lg:grid-cols-[280px_1fr]">
+        <ClinicQueueRail
+          patients={state.patients}
+          activePatientId=""
+          onSelectPatient={() => {}}
+          onAddPatient={(newPatient) => {
+            setState(
+              saveMyHealthState({
+                ...state,
+                activePatientId: newPatient.id,
+                patients: [newPatient, ...state.patients],
+                adherenceLogs: { ...state.adherenceLogs, [newPatient.id]: [] },
+                sideEffects: { ...state.sideEffects, [newPatient.id]: [] },
+                multimodalFindings: { ...state.multimodalFindings, [newPatient.id]: [] },
+              })
+            );
+            setRawTranscript("");
+          }}
+        />
+        <div className="rounded-3xl border border-[var(--mh-border)] bg-white p-8">
+          <h1 className="text-2xl font-bold tracking-[-0.03em] text-[var(--mh-ink)]">Your clinic list is empty</h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-[var(--mh-muted)]">
+            Add a patient with the email they use for myHealth. Their plan stays on their account, and other
+            clinicians cannot see this list.
+          </p>
+        </div>
       </div>
     );
   }
@@ -321,10 +375,6 @@ export default function ClinicianPage() {
   };
 
   const transcribeDemoVisit = async () => {
-    if (activePatient.id !== DEMO_VISIT_PATIENT_ID) {
-      const updated = saveMyHealthState({ ...state, activePatientId: DEMO_VISIT_PATIENT_ID });
-      setState(updated);
-    }
     setConsentConfirmed(true);
     setSynthesis(null);
     setEditableSoap(null);
@@ -337,16 +387,16 @@ export default function ClinicianPage() {
       if (!audioRes.ok) throw new Error("Demo audio missing");
       const blob = await audioRes.blob();
       const fd = new FormData();
-      fd.append("file", blob, "amara-visit.wav");
+      fd.append("file", blob, "sample-visit.wav");
       const res = await fetch("/api/ai/transcribe", { method: "POST", body: fd });
       const data = (await res.json()) as { transcript?: string; error?: string };
-      if (data.transcript) {
-        setRawTranscript(data.transcript);
-        setToast("Demo visit transcribed. Check the firewall, then synthesize.");
-        return;
-      }
-      setRawTranscript(DEMO_VISIT_TRANSCRIPT);
-      setToast("Whisper is unavailable. The matching visit script is loaded so you can continue.");
+      const script = resolveDemoTranscript(data.transcript);
+      setRawTranscript(script);
+      setToast(
+        script === data.transcript
+          ? "Demo visit transcribed. Check the firewall, then synthesize."
+          : "The matching visit script is loaded, with the doses kept in place."
+      );
     } catch {
       setRawTranscript(DEMO_VISIT_TRANSCRIPT);
       setToast("Could not transcribe the demo audio. The matching visit script is loaded.");
@@ -427,7 +477,7 @@ export default function ClinicianPage() {
           allergies: activePatient.allergies,
           bookmarks,
           vitals: activePatient.vitals,
-          clinicianName: "Dr. Elena Vance, MRCGP",
+          clinicianName: session.name,
         }),
       });
       const data = (await res.json()) as SynthesisResponse & { error?: string };
@@ -470,7 +520,7 @@ export default function ClinicianPage() {
       id: `pkg-${Date.now()}`,
       encounterId: encId,
       patientId: activePatient.id,
-      clinicianName: "Dr. Elena Vance, MRCGP",
+      clinicianName: session.name,
       clinicName: "Thames Valley Primary Care & Cardiology Hub",
       visitDate: "2026-12-17",
       title: editableTitle || "Clinical Consultation Summary",
@@ -523,10 +573,13 @@ export default function ClinicianPage() {
       transcript: rawTranscript,
       plan: carePackage,
     });
+    const delivered = saved.ok
+      ? await deliverSignedPlan({ patientEmail: activePatient.email, record: saved.record })
+      : { ok: false as const, error: saved.error };
     setToast(
-      saved.ok
-        ? `Signed and saved. ${activePatient.fullName}'s companion, pharmacy check, and reminders use this plan.`
-        : `Signed on this browser. The shared record did not save: ${saved.error}`
+      delivered.ok
+        ? `Signed. The plan is on ${activePatient.fullName}'s account only.`
+        : delivered.error
     );
   };
 
@@ -699,11 +752,11 @@ export default function ClinicianPage() {
                     preload="none"
                     src={DEMO_VISIT_AUDIO_URL}
                     className="h-9 max-w-full"
-                    aria-label="Amara Okafor demo consultation"
+                    aria-label="Sample consultation"
                   />
                   <p className="min-w-[12rem] flex-1 text-[11px] leading-relaxed text-[var(--mh-muted)]">
-                    Amara&apos;s two-minute visit: blood pressure, Nurofen, and apixaban. Hear it, transcribe
-                    it, synthesize, then publish to her companion.
+                    Sample consultation in British voices, with a pause between each turn. It is added only
+                    to the patient selected on this account.
                   </p>
                 </div>
 

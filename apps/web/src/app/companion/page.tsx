@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import {
   evaluateDoseSafety,
   SUPPORTED_LANGUAGES,
+  type CarePackage,
   type MedicationInstruction,
   type MultimodalFinding,
+  type PatientRecord,
   type SideEffectLog,
   type SupportedLanguageCode,
   type VitalsSnapshot,
@@ -20,21 +22,20 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { PatientAuthBar } from "@/components/PatientAuthBar";
+import { RequireEmail } from "@/components/RequireEmail";
 import { AskMyHealthTab, VisitsLettersTab } from "@/components/companion/AskAndVisitsTab";
 import { PharmacyShieldTab } from "@/components/companion/PharmacyShieldTab";
 import { TodayCareTab } from "@/components/companion/TodayCareTab";
 import { VitalsAndIceTab } from "@/components/companion/VitalsAndIceTab";
-import { watchPatient } from "@/lib/firebaseClient";
+import { type EmailSession } from "@/lib/emailSession";
+import { patientIdToken } from "@/lib/firebaseClient";
 import {
   addPatientPreVisitQuestion,
   appendMultimodalFinding,
   appendPatientAdherence,
   getSampleLetterForPatient,
-  loadMyHealthState,
+  bindClinicOwner,
   logPatientSideEffect,
-  saveMyHealthState,
-  subscribeMyHealthState,
   updatePatientVitals,
   type MyHealthState,
 } from "@/lib/myhealthStore";
@@ -42,68 +43,84 @@ import {
 type PatientTab = "today" | "visits" | "ask" | "pharmacy" | "vitals";
 
 export default function CompanionPage() {
+  return (
+    <RequireEmail role="patient">
+      {(session) => <CompanionHome session={session} />}
+    </RequireEmail>
+  );
+}
+
+function accountPatient(session: EmailSession, plan?: CarePackage): PatientRecord {
+  const id = plan?.patientId ?? "pat-account";
+  return {
+    id,
+    fullName: session.name,
+    age: 0,
+    sex: "female",
+    dob: "",
+    nhsNumber: "",
+    email: session.email,
+    preferredLanguage: "en",
+    allergies: [],
+    conditions: [],
+    emergencyContact: { name: "", relation: "", phone: "" },
+    appointmentTime: "",
+    appointmentReason: "",
+    preVisitQuestions: [],
+    unreadSignalsCount: 0,
+    vitals: {
+      id: `vit-${id}`,
+      patientId: id,
+      recordedAt: new Date().toISOString(),
+      sourceDevices: [],
+      metrics: {},
+      sharedWithClinician: false,
+    },
+  };
+}
+
+function CompanionHome({ session }: { session: EmailSession }) {
   const [state, setState] = useState<MyHealthState | null>(null);
   const [activeTab, setActiveTab] = useState<PatientTab>("today");
   const [language, setLanguage] = useState<SupportedLanguageCode>("en");
   const [syncToast, setSyncToast] = useState<string | null>(null);
 
   useEffect(() => {
-    const initial = loadMyHealthState();
-    setState(initial);
-    const active = initial.patients.find((p) => p.id === initial.activePatientId);
-    if (active) setLanguage(active.preferredLanguage);
-
-    const unsub = subscribeMyHealthState((next) => {
-      setState(next);
-      if (next.lastSyncEvent?.type === "CARE_PLAN_PUBLISHED") {
-        setSyncToast(next.lastSyncEvent.message);
-      }
+    bindClinicOwner(`patient-${session.uid}`);
+    const patient = accountPatient(session);
+    setState({
+      activePatientId: patient.id,
+      patients: [patient],
+      carePackages: {},
+      adherenceLogs: {},
+      sideEffects: {},
+      multimodalFindings: {},
+      fhirBundles: {},
     });
-    const patientId = initial.activePatientId;
-    void fetch(`/api/knowledge/${patientId}`)
-      .then(async (res) => {
-        if (!res.ok) return;
-        const record = (await res.json()) as { plan?: typeof initial.carePackages[string] };
-        if (!record.plan) return;
-        setState((prev) => {
-          if (!prev) return prev;
-          const current = prev.carePackages[patientId];
-          if (current?.id === record.plan!.id) return prev;
-          if (current?.publishedAt && record.plan!.publishedAt < current.publishedAt) return prev;
-          return saveMyHealthState({
-            ...prev,
-            carePackages: { ...prev.carePackages, [patientId]: record.plan! },
-          });
-        });
-      })
-      .catch(() => {});
-    const stopAuth = watchPatient((user) => {
-      if (!user) return;
-      void user.getIdToken().then(async (token) => {
-        const res = await fetch("/api/me/plan", { headers: { Authorization: `Bearer ${token}` } });
-        if (!res.ok) return;
-        const body = (await res.json()) as { record?: { plan?: typeof initial.carePackages[string] } };
-        const plan = body.record?.plan;
-        if (!plan) return;
-        setState((prev) => {
-          if (!prev) return prev;
-          const patientId = prev.activePatientId;
-          return saveMyHealthState({
-            ...prev,
-            carePackages: {
-              ...prev.carePackages,
-              [patientId]: { ...plan, patientId },
-            },
-          });
-        });
-        setSyncToast("Loaded the plan saved to your Google account.");
+    let cancel = false;
+    void patientIdToken().then(async (token) => {
+      if (!token) return;
+      const res = await fetch("/api/me/plan", { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const body = (await res.json()) as { record?: { plan?: CarePackage } };
+      const plan = body.record?.plan;
+      if (!plan || cancel) return;
+      const owned = accountPatient(session, plan);
+      setState({
+        activePatientId: owned.id,
+        patients: [owned],
+        carePackages: { [owned.id]: { ...plan, patientId: owned.id } },
+        adherenceLogs: {},
+        sideEffects: {},
+        multimodalFindings: {},
+        fhirBundles: {},
       });
+      setSyncToast("Loaded the plan saved on this account.");
     });
     return () => {
-      unsub();
-      stopAuth();
+      cancel = true;
     };
-  }, []);
+  }, [session]);
 
   useEffect(() => {
     if (!syncToast) return;
@@ -111,10 +128,7 @@ export default function CompanionPage() {
     return () => clearTimeout(t);
   }, [syncToast]);
 
-  const activePatient = useMemo(() => {
-    if (!state) return null;
-    return state.patients.find((p) => p.id === state.activePatientId) ?? state.patients[0] ?? null;
-  }, [state]);
+  const activePatient = useMemo(() => state?.patients[0] ?? null, [state]);
 
   if (!state || !activePatient) {
     return (
@@ -136,13 +150,6 @@ export default function CompanionPage() {
     utter.lang = langMeta?.speechLocale ?? "en-GB";
     utter.rate = 0.96;
     window.speechSynthesis.speak(utter);
-  };
-
-  const handleSelectPatient = (id: string) => {
-    const next = saveMyHealthState({ ...state, activePatientId: id });
-    setState(next);
-    const found = next.patients.find((p) => p.id === id);
-    if (found) setLanguage(found.preferredLanguage);
   };
 
   const handleLogDose = (med: MedicationInstruction) => {
@@ -204,7 +211,6 @@ export default function CompanionPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <PatientAuthBar />
       {/* Live Clinician Publish Banner */}
       {syncToast && (
         <div
@@ -228,21 +234,8 @@ export default function CompanionPage() {
             <UserRound className="h-5 w-5" />
           </span>
           <div>
-            <label htmlFor="patient-switcher" className="block text-[10px] font-bold uppercase text-[var(--mh-muted)]">
-              Active Patient Profile
-            </label>
-            <select
-              id="patient-switcher"
-              value={activePatient.id}
-              onChange={(e) => handleSelectPatient(e.target.value)}
-              className="bg-transparent text-sm font-bold text-[var(--mh-ink)] outline-none"
-            >
-              {state.patients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.fullName} ({p.age}{p.sex === "female" ? "F" : "M"})
-                </option>
-              ))}
-            </select>
+            <p className="text-[10px] font-bold uppercase text-[var(--mh-muted)]">Your care</p>
+            <p className="text-sm font-bold text-[var(--mh-ink)]">{activePatient.fullName}</p>
           </div>
         </div>
 
@@ -271,8 +264,7 @@ export default function CompanionPage() {
       {/* Active Care View */}
       {!carePackage ? (
         <div className="rounded-2xl border border-[var(--mh-border)] bg-white p-8 text-center text-sm text-[var(--mh-muted)]">
-          No clinician-verified care plan published yet for {activePatient.fullName}. Publish a care
-          plan from the Clinician Workstation to see it appear live here.
+          No care plan has been shared with this account yet.
         </div>
       ) : (
         <>

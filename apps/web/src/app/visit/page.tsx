@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  SAMPLE_CLINICAL_CASES,
   buildConfirmedFhirBundle,
   scrubPiiDeterministic,
   type CarePackage,
@@ -15,13 +14,13 @@ import {
 import { ArrowRight, Check, Play, Share2 } from "lucide-react";
 import {
   DEMO_VISIT_AUDIO_URL,
-  DEMO_VISIT_PATIENT_ID,
-  DEMO_VISIT_TRANSCRIPT,
+  resolveDemoTranscript,
 } from "@/lib/demoVisit";
-import { loadMyHealthState, publishCarePlanToPatient } from "@/lib/myhealthStore";
-import { PatientAuthBar } from "@/components/PatientAuthBar";
+import { bindClinicOwner, loadMyHealthState, publishCarePlanToPatient, type MyHealthState } from "@/lib/myhealthStore";
+import { RequireEmail } from "@/components/RequireEmail";
+import { type EmailSession } from "@/lib/emailSession";
 import { patientIdToken } from "@/lib/firebaseClient";
-import { shareSignedPlan } from "@/lib/sharePlan";
+import { deliverSignedPlan, shareSignedPlan } from "@/lib/sharePlan";
 
 interface PlanDraft {
   title: string;
@@ -38,8 +37,28 @@ interface PlanDraft {
 }
 
 export default function VisitPage() {
-  const patients = SAMPLE_CLINICAL_CASES.map((item) => item.patient);
-  const [patientId, setPatientId] = useState(DEMO_VISIT_PATIENT_ID);
+  return (
+    <RequireEmail role="clinician">
+      {(session) => <VisitDesk session={session} />}
+    </RequireEmail>
+  );
+}
+
+function VisitDesk({ session }: { session: EmailSession }) {
+  const [clinic, setClinic] = useState<MyHealthState | null>(null);
+  useEffect(() => {
+    bindClinicOwner(session.uid);
+    setClinic(loadMyHealthState());
+    void patientIdToken().then(async (token) => {
+      if (!token) return;
+      const res = await fetch("/api/clinic/panel", { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const body = (await res.json()) as { panel?: MyHealthState | null };
+      if (body.panel?.patients) setClinic(body.panel);
+    });
+  }, [session.uid]);
+  const patients = clinic?.patients ?? [];
+  const [patientId, setPatientId] = useState("");
   const [transcript, setTranscript] = useState("");
   const [source, setSource] = useState<"demo" | "upload" | "typed">("typed");
   const [busy, setBusy] = useState<"transcribe" | "plan" | "share" | null>(null);
@@ -53,7 +72,6 @@ export default function VisitPage() {
   );
 
   const loadDemo = async () => {
-    setPatientId(DEMO_VISIT_PATIENT_ID);
     setShared(false);
     setDraft(null);
     setBusy("transcribe");
@@ -63,20 +81,18 @@ export default function VisitPage() {
       if (!audio.ok) throw new Error("missing audio");
       const blob = await audio.blob();
       const body = new FormData();
-      body.append("file", blob, "amara-visit.wav");
+      body.append("file", blob, "sample-visit.wav");
       const res = await fetch("/api/ai/transcribe", { method: "POST", body });
       const data = (await res.json()) as { transcript?: string };
-      if (data.transcript) {
-        setTranscript(data.transcript);
-        setSource("demo");
-        setNote("Visit transcribed. Create the care plan when it looks right.");
-        return;
-      }
-      setTranscript(DEMO_VISIT_TRANSCRIPT);
+      setTranscript(resolveDemoTranscript(data.transcript));
       setSource("demo");
-      setNote("Speech service is offline. The matching visit text is loaded, so you can still create the plan.");
+      setNote(
+        data.transcript
+          ? "Visit transcribed. Create the care plan when it looks right."
+          : "Speech service is offline. The matching visit text is loaded, so you can still create the plan."
+      );
     } catch {
-      setTranscript(DEMO_VISIT_TRANSCRIPT);
+      setTranscript(resolveDemoTranscript());
       setSource("demo");
       setNote("The demo script is loaded. You can create the plan from it.");
     } finally {
@@ -128,7 +144,7 @@ export default function VisitPage() {
           conditions: patient.conditions,
           allergies: patient.allergies,
           vitals: patient.vitals,
-          clinicianName: "Dr. Elena Vance, MRCGP",
+          clinicianName: session.name,
         }),
       });
       const data = (await res.json()) as PlanDraft & { error?: string; meta?: { modelLabel: string } };
@@ -154,7 +170,7 @@ export default function VisitPage() {
       id: `pkg-${Date.now()}`,
       encounterId: encId,
       patientId: patient.id,
-      clinicianName: "Dr. Elena Vance, MRCGP",
+      clinicianName: session.name,
       clinicName: "Thames Valley Primary Care",
       visitDate: "2026-12-17",
       title: draft.title || "Consultation plan",
@@ -198,22 +214,34 @@ export default function VisitPage() {
       return;
     }
     publishCarePlanToPatient(loadMyHealthState(), patient.id, plan, fhir);
-    const token = await patientIdToken();
-    if (token) {
-      await fetch("/api/me/plan", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ record: saved.record, name: patient.fullName }),
-      });
+    const delivered = await deliverSignedPlan({ patientEmail: patient.email, record: saved.record });
+    if (!delivered.ok) {
+      setNote(delivered.error);
+      setBusy(null);
+      return;
     }
     setShared(true);
-    setNote("Shared. Today's doses, questions, and the pharmacy check now use this plan.");
+    setNote("Shared to that patient's account. Other clinicians cannot open it.");
     setBusy(null);
   };
 
+  if (!patient) {
+    return (
+      <div className="mx-auto max-w-xl rounded-3xl border border-[var(--mh-border)] bg-white p-8">
+        <h1 className="text-2xl font-bold text-[var(--mh-ink)]">Add a patient first</h1>
+        <p className="mt-2 text-sm leading-relaxed text-[var(--mh-muted)]">
+          Open the clinician desk and add the patient with the email on their account. This visit list
+          only shows patients on {session.name}&apos;s account.
+        </p>
+        <Link href="/clinician" className="mt-4 inline-flex text-sm font-bold text-[var(--mh-primary)]">
+          Open the clinician desk
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PatientAuthBar />
       <header>
         <p className="text-xs font-bold uppercase tracking-wider text-[var(--mh-primary)]">Visit</p>
         <h1 className="mt-1 text-3xl font-bold tracking-[-0.03em] text-[var(--mh-ink)]">
@@ -267,10 +295,12 @@ export default function VisitPage() {
               }}
             />
           </label>
-          {patient.id === DEMO_VISIT_PATIENT_ID && (
-            <audio controls preload="none" src={DEMO_VISIT_AUDIO_URL} className="h-9 max-w-full" />
-          )}
+          <audio controls preload="metadata" src={DEMO_VISIT_AUDIO_URL} className="h-9 max-w-full" />
         </div>
+        <p className="mt-3 text-xs leading-relaxed text-[var(--mh-muted)]">
+          Sample consultation in two British voices, with a pause between each turn. Sharing sends the
+          plan only to the email on the selected patient.
+        </p>
 
         <label className="mt-4 block text-xs font-bold text-[var(--mh-ink)]" htmlFor="visit-text">
           Consultation

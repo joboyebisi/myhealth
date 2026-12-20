@@ -37,6 +37,7 @@ export function ClinicQueueRail({
   const [age, setAge] = useState("52");
   const [sex, setSex] = useState<"female" | "male">("female");
   const [nhsNumber, setNhsNumber] = useState("");
+  const [email, setEmail] = useState("");
   const [reason, setReason] = useState("Medication & BP Review");
   const [allergies, setAllergies] = useState("");
   const [language, setLanguage] = useState<SupportedLanguageCode>("en");
@@ -49,7 +50,7 @@ export function ClinicQueueRail({
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim()) return;
+    if (!fullName.trim() || !email.includes("@")) return;
     const id = `pat-${Date.now()}`;
     const nextPatient: PatientRecord = {
       id,
@@ -57,8 +58,8 @@ export function ClinicQueueRail({
       age: Math.max(1, Number(age) || 50),
       sex,
       dob: "1974-06-15",
-      nhsNumber: nhsNumber.trim() || "943 476 5919",
-      email: `${fullName.trim().toLowerCase().replace(/\s+/g, ".")}@example.com`,
+      nhsNumber: nhsNumber.trim(),
+      email: email.trim().toLowerCase(),
       preferredLanguage: language,
       allergies: allergies
         .split(",")
@@ -90,6 +91,7 @@ export function ClinicQueueRail({
     setAdding(false);
     setFullName("");
     setNhsNumber("");
+    setEmail("");
     setAllergies("");
   };
 
@@ -146,6 +148,14 @@ export function ClinicQueueRail({
               <option value="male">Male</option>
             </select>
           </div>
+          <input
+            required
+            type="email"
+            placeholder="Patient account email *"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full rounded-lg border border-[var(--mh-border)] bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[var(--mh-primary)]"
+          />
           <input
             placeholder="NHS Number (optional)"
             value={nhsNumber}

@@ -186,4 +186,19 @@ describe("myHealth Clinical Core Safety Suite (2026-12-17)", () => {
     const anomaly = assessVitalsAnomalies(amara.patient.vitals.metrics);
     expect(anomaly.level).toBe("TREND_REVIEW");
   });
+
+  it("keeps Amara's spoken doses and leaves Nurofen off the schedule", () => {
+    const extracted = buildDynamicClinicalExtraction({
+      scrubbedTranscript: `Clinician: Please do not take Nurofen, and do not take ibuprofen.
+Clinician: Continue apixaban, 5 milligrams, twice a day. Continue bisoprolol, 2.5 milligrams, each morning. Continue ramipril, 5 milligrams, each morning.`,
+      bookmarks: [],
+    });
+    const names = extracted.medicationsDraft.map((med) => med.genericName).sort();
+    expect(names).toEqual(["Apixaban", "Bisoprolol", "Ramipril"]);
+    expect(extracted.medicationsDraft.find((med) => med.genericName === "Apixaban")?.scheduleTimes).toEqual([
+      "08:00",
+      "20:00",
+    ]);
+    expect(names).not.toContain("Ibuprofen");
+  });
 });

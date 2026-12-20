@@ -1,7 +1,28 @@
 # Fireworks Nexus — Coding Agent Workflow & Savings Reporting
 
 **Created:** 2026-12-17  
-**Project:** myHealth (`MedGemma 2` on Fireworks AI)
+**Project name:** myHealth
+
+Nexus routes the coding agent. It does not see consultations, care plans, or other patient details. Clinical answers stay on the Fireworks inference path, or on the local engine when that path is offline.
+
+## Recorded usage
+
+Queried from the Nexus Usage & Estimated Savings API for account `joboyebisi-by80lbvro`, 1–20 December 2026. All of the usage fell on 17 December. The baseline is Claude Opus list price.
+
+| | Amount |
+| --- | --- |
+| Actual spend | $0.36 |
+| Opus list price | $4.41 |
+| Estimated saving | $4.05 (92%) |
+| Cache hit rate | 93.5% |
+| Input / output tokens | 467,031 / 59,707 |
+| Cache reads | 6,719,233 tokens |
+
+| Model | Spend | Opus equivalent | Saving |
+| --- | --- | --- | --- |
+| DeepSeek V4 Flash | $0.11 | $4.00 | 97% |
+| GLM 5.3 | $0.25 | $0.34 | 27% |
+| GLM 5.3 Flash | $0.003 | $0.07 | 96% |
 
 ---
 
