@@ -12,7 +12,7 @@ import {
 } from "@myhealth/clinical-core";
 import {
   enforceServerPiiFirewall,
-  getFireworksConfig,
+  getFireworksAvailability,
   parseSafeJson,
   runMedgemmaAgenticClinicalLoop,
 } from "@/lib/fireworksMedgemma";
@@ -57,9 +57,9 @@ export async function POST(request: Request) {
     const baselineAudit = auditMedicationListSafety(baselineMeds, allergies);
     const guidelineCitations = getClinicalGuidelineCitations(safeText);
 
-    const cfg = getFireworksConfig();
+    const availability = await getFireworksAvailability();
 
-    if (cfg.configured) {
+    if (availability.mode === "LIVE_FIREWORKS") {
       try {
         const systemPrompt = `You are MedGemma 2 Clinical Co-Pilot inside myHealth.
 STRICT SAFETY RULES:
@@ -253,7 +253,7 @@ Clinician: ${body.clinicianName ?? "Attending Clinician"}`;
       citations: guidelineCitations,
       meta: {
         inferenceSource: "LOCAL_CLINICAL_ENGINE",
-        modelLabel: "MedGemma Tool Core (Local Mode — add FIREWORKS_API_KEY for live Fireworks)",
+        modelLabel: "Local clinical engine",
         latencyMs: Date.now() - started,
         zdrEnforced: true,
         toolCallsExecuted: deterministicTraces,

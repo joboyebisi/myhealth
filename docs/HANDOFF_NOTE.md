@@ -13,12 +13,14 @@
 | Area | Status |
 | :--- | :--- |
 | Nexus savings reporting code (route + scripts + docs) | Done, hardened, verified live, committed (`0c5178a`) |
-| Nexus usage actually appearing in `usageSavings:query` | **Not yet** — API returns `totalSize: 0` even after a confirmed Nexus-routed Codex turn |
-| `firectl` CLI | Installed at `tools/firectl.exe` (v1.8.34), works with runtime API key via `--api-key` |
-| MedGemma 2 models in Fireworks runtime account | **None** (0 custom models, 0 deployments) |
-| Hugging Face weights downloaded | **None** (`weights/` does not exist) |
-| HF token / license acceptance | **Blocked on user** — both repos are `gated=auto`; no `HF_TOKEN` on disk or in env |
-| App behaviour today | Works, but every AI route degrades to `LOCAL_CLINICAL_ENGINE` because both MedGemma IDs and the fallback model 404 |
+| Nexus usage actually appearing in `usageSavings:query` | **Not yet** — rechecked this session: `ACCOUNT`+`MODEL`, `ACCOUNT`+`DAY` (Dec 1–31), and `SELF`+`MODEL` (Dec 17–18) all still `totalSize: 0` |
+| `firectl` CLI | Installed at `tools/firectl.exe` (v1.8.34), works with runtime API key via `--api-key`. `model create --dry-run` exists in this build |
+| MedGemma 2 models in Fireworks runtime account | **E4B uploaded and `READY`**: `accounts/joboyebisi-koram7xvh/models/medgemma-2-e4b-it`. No deployment yet. 26B not uploaded |
+| Hugging Face weights downloaded | **E4B complete** in `weights/medgemma-2-e4b-it`. `model.safetensors` is 15,992,595,884 bytes. `download.log` was moved to `weights/e4b-download.log`. 26B not started |
+| HF token / license acceptance | **Unblocked** — `HF_TOKEN` is in `apps/web/.env.local` (len 37). HEAD of both `config.json` files returned 200 |
+| App behaviour today | Key is set, but no model can serve. `GET /api/ai/status` now returns `mode: "LOCAL_FALLBACK"` (verified). UI says "Local clinical engine" on `/`, `/clinician`, and `/companion` |
+| Disk | C: had ~40 GB free before the E4B download. 26B is 48.1 GB, so it does not fit until about 10 GB more is freed |
+| GPU deployment | **Not created.** Scripts require `-Deploy` / `--deploy`. Still needs an explicit spend confirmation |
 
 ---
 
@@ -157,36 +159,36 @@ Both repos last modified 2026-12-03 and exist publicly but require license accep
 
 ## 7. Blockers / What the User Must Do
 
-1. Accept the Google HAI-DEF license on Hugging Face for **both** repos while signed in:
-   - https://huggingface.co/google/medgemma-2-26B-A4B-it
-   - https://huggingface.co/google/medgemma-2-E4B-it
-2. Put a Hugging Face **read** token in `apps\web\.env.local` (gitignored — do not paste into chat):
-   ```
-   HF_TOKEN=hf_...
-   ```
-3. Explicitly confirm the GPU spend for the on-demand deployments (H100 for 26B, A100 for E4B; min replicas 0 / max 2; scale-to-zero still bills while a replica is awake).
+1. ~~Accept the Google HAI-DEF license~~ Done. Both gated repos returned HTTP 200 for `config.json` with the token in `.env.local`.
+2. ~~Put `HF_TOKEN` in `apps\web\.env.local`~~ Done (value not recorded here).
+3. Explicitly confirm the GPU spend before any `deployment create` without `--validate-only`. H100 for 26B, A100 for E4B; min replicas 0 / max 2. Billing starts at `PARTIAL_READY`, including while a scale-to-zero replica is awake.
+4. Free roughly 10 GB on C: before the 48.1 GB 26B download. E4B (~15 GB) fits in the space that was free at the start of this session.
 
 ---
 
 ## 8. Next Steps Once Unblocked
 
-1. Verify token + gated access without printing the token, e.g. `GET https://huggingface.co/api/models/google/medgemma-2-E4B-it` with `Authorization: Bearer $HF_TOKEN` (or HEAD a resolve URL).
-2. Download **E4B first** (~15 GB) to validate the pipeline, e.g. to `weights\medgemma-2-e4b-it\` (gitignored). Files: `config.json`, `generation_config.json`, `model.safetensors`, `processor_config.json`, `tokenizer.json`, `tokenizer_config.json`, `chat_template.jinja`.
-3. Create the model:
+1. ~~Verify token + gated access~~ Done this session. Tree listing and `config.json` HEAD both succeeded for E4B and 26B. Token was not printed.
+2. **E4B download finished** at 12:05. `model.safetensors` is 15,992,595,884 bytes and `tokenizer.json` is 32,169,626 bytes. The download log is `weights\e4b-download.log`, outside the weight directory.
+3. **E4B model create finished in the user's terminal at 13:55.** State `READY`, status `OK`, kind `HF_BASE_MODEL`, context 131072, image input and tools enabled. `model create` must be given the short id `medgemma-2-e4b-it` (slashes are rejected) and an admin or contributor key, not the inference-user `FIREWORKS_API_KEY`. The agent cannot run `firectl model create`. Rotate the admin key that was pasted into the terminal scrollback.
    ```powershell
-   .\tools\firectl.exe --api-key $env:FIREWORKS_API_KEY -a $env:FIREWORKS_ACCOUNT_ID model create `
-     "accounts/$($env:FIREWORKS_ACCOUNT_ID)/models/medgemma-2-e4b-it" `
+   $env:FIRECTL_NO_UPDATE_NOTICE='1'
+   .\tools\firectl.exe --api-key $env:FIREWORKS_ADMIN_API_KEY -a $env:FIREWORKS_ACCOUNT_ID model create `
+     medgemma-2-e4b-it `
      .\weights\medgemma-2-e4b-it `
      --hugging-face-url "https://huggingface.co/google/medgemma-2-E4B-it" `
      --display-name "MedGemma 2 E4B IT" --supports-image-input --supports-tools
    ```
-   Poll `firectl model get accounts/<acct>/models/medgemma-2-e4b-it` until `READY`.
-4. Create the deployment (start with `--validate-only` / `--dry-run` to confirm shape, then for real):
+   Load `FIREWORKS_API_KEY` and `FIREWORKS_ACCOUNT_ID` from `apps\web\.env.local` first. Poll `firectl model get` until `READY`.
+
+4. After the model is `READY`, validate the deployment before any GPU spend. The only shape this account can deploy for E4B is `accounts/fireworks/deploymentShapes/i3wdpjlg`: 1× `NVIDIA_H200_141GB`, BF16, matched from `gemma-4-e4b`. An A100 request is not in the deployable set. Account prepaid balance was $51 on 2026-12-17. H200 on-demand is about $8/hour while a replica is awake.
    ```powershell
-   .\tools\firectl.exe --api-key $env:FIREWORKS_API_KEY -a $env:FIREWORKS_ACCOUNT_ID deployment create `
-     "accounts/$($env:FIREWORKS_ACCOUNT_ID)/models/medgemma-2-e4b-it" `
-     --accelerator-type NVIDIA_A100_80GB --accelerator-count 1 `
-     --min-replica-count 0 --max-replica-count 2 --scale-down-window 15m
+   .\tools\firectl.exe --api-key $env:FIREWORKS_ADMIN_API_KEY -a $env:FIREWORKS_ACCOUNT_ID deployment create `
+     medgemma-2-e4b-it `
+     --deployment-shape default `
+     --min-replica-count 0 --max-replica-count 2 `
+     --scale-down-window 15m --scale-to-zero-window 1h `
+     --validate-only
    ```
    Poll `firectl deployment get <id>` / `deployment list` until `READY` (or use `--wait`).
 5. Probe inference with the exact ID the app expects (`accounts/joboyebisi-koram7xvh/models/medgemma-2-e4b-it`) using a body file or `Invoke-RestMethod`.
@@ -197,10 +199,10 @@ Both repos last modified 2026-12-03 and exist publicly but require license accep
    Invoke-RestMethod http://localhost:3000/api/ai/status
    # POST /api/ai/simplify with a synthetic letter → expect meta.inferenceSource = "FIREWORKS_MEDGEMMA"
    ```
-8. Optional improvements discussed but **not done**:
-   - Make `/api/ai/status` report model reachability honestly instead of `LIVE_FIREWORKS` on key presence alone.
-   - Update `scripts/deploy-medgemma-fireworks.ps1` / `.sh` to the verified flow above (`firectl --api-key`, no `huggingface-cli`; note the script currently uses the old `huggingface-cli download` command).
-   - Update `docs/FIREWORKS_MEDGEMMA_DEPLOY.md` with the actual verified commands/flags and current model availability.
+8. Optional improvements, now done in this session:
+   - `GET /api/ai/status` probes the inference catalog and the account deployment list (no completion call, so scale-to-zero stays asleep). `mode` is `LOCAL_FALLBACK` until a configured model is listed or a deployment is `READY` / `PARTIAL_READY`. `configured` still means the API key is present. Nav and home copy follow `mode`.
+   - `scripts/deploy-medgemma-fireworks.ps1` / `.sh` download with `curl` + `HF_TOKEN`, call `firectl --api-key`, and will not create a GPU deployment unless `-Deploy` / `--deploy` is passed. `--validate-only` is the dry path.
+   - `docs/FIREWORKS_MEDGEMMA_DEPLOY.md` matches that flow.
 
 ---
 

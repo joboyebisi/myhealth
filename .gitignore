@@ -23,6 +23,9 @@ weights/
 # Local CLI tooling (e.g. firectl.exe downloaded for MedGemma deployment)
 tools/
 
+# Signed visit knowledge base (local, not for git)
+apps/web/data/
+
 # OS & Logs
 .DS_Store
 Thumbs.db

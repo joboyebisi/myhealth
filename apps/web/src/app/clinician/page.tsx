@@ -20,6 +20,12 @@ import {
   type SourceCitation,
 } from "@myhealth/clinical-core";
 import {
+  DEMO_VISIT_AUDIO_URL,
+  DEMO_VISIT_PATIENT_ID,
+  DEMO_VISIT_TRANSCRIPT,
+} from "@/lib/demoVisit";
+import { shareSignedPlan } from "@/lib/sharePlan";
+import {
   ArrowRight,
   Bookmark,
   Check,
@@ -33,6 +39,7 @@ import {
   Mic,
   MicOff,
   Pill,
+  Play,
   Send,
   ShieldCheck,
   Sparkles,
@@ -313,6 +320,41 @@ export default function ClinicianPage() {
     }
   };
 
+  const transcribeDemoVisit = async () => {
+    if (activePatient.id !== DEMO_VISIT_PATIENT_ID) {
+      const updated = saveMyHealthState({ ...state, activePatientId: DEMO_VISIT_PATIENT_ID });
+      setState(updated);
+    }
+    setConsentConfirmed(true);
+    setSynthesis(null);
+    setEditableSoap(null);
+    setEditableMeds([]);
+    setBookmarks([]);
+    setBeat(1);
+    setIsTranscribing(true);
+    try {
+      const audioRes = await fetch(DEMO_VISIT_AUDIO_URL);
+      if (!audioRes.ok) throw new Error("Demo audio missing");
+      const blob = await audioRes.blob();
+      const fd = new FormData();
+      fd.append("file", blob, "amara-visit.wav");
+      const res = await fetch("/api/ai/transcribe", { method: "POST", body: fd });
+      const data = (await res.json()) as { transcript?: string; error?: string };
+      if (data.transcript) {
+        setRawTranscript(data.transcript);
+        setToast("Demo visit transcribed. Check the firewall, then synthesize.");
+        return;
+      }
+      setRawTranscript(DEMO_VISIT_TRANSCRIPT);
+      setToast("Whisper is unavailable. The matching visit script is loaded so you can continue.");
+    } catch {
+      setRawTranscript(DEMO_VISIT_TRANSCRIPT);
+      setToast("Could not transcribe the demo audio. The matching visit script is loaded.");
+    } finally {
+      setIsTranscribing(false);
+    }
+  };
+
   const addBookmark = (label: string) => {
     setBookmarks((prev) => [
       ...prev,
@@ -419,7 +461,7 @@ export default function ClinicianPage() {
     });
   };
 
-  const handlePublishCarePlan = () => {
+  const handlePublishCarePlan = async () => {
     if (!editableSoap) return;
     const nowIso = "2026-12-17T10:30:00Z";
     const encId = `enc-${activePatient.id}-${Date.now()}`;
@@ -474,7 +516,18 @@ export default function ClinicianPage() {
     setState(next);
     setPublishedBundle(fhir);
     setBeat(3);
-    setToast(`Signed & published live to ${activePatient.fullName}'s Patient Companion.`);
+    const saved = await shareSignedPlan({
+      patientId: activePatient.id,
+      patientName: activePatient.fullName,
+      source: "workstation",
+      transcript: rawTranscript,
+      plan: carePackage,
+    });
+    setToast(
+      saved.ok
+        ? `Signed and saved. ${activePatient.fullName}'s companion, pharmacy check, and reminders use this plan.`
+        : `Signed on this browser. The shared record did not save: ${saved.error}`
+    );
   };
 
   const downloadFhirJson = () => {
@@ -629,6 +682,29 @@ export default function ClinicianPage() {
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-teal-200 bg-[var(--mh-tint)]/60 p-3">
+                  <button
+                    type="button"
+                    onClick={transcribeDemoVisit}
+                    disabled={isTranscribing || isRecording}
+                    className="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[var(--mh-primary)] shadow-2xs ring-1 ring-teal-200 transition-colors hover:bg-[var(--mh-tint)] disabled:opacity-50"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    <span>{isTranscribing ? "Transcribing demo..." : "Transcribe demo visit"}</span>
+                  </button>
+                  <audio
+                    controls
+                    preload="none"
+                    src={DEMO_VISIT_AUDIO_URL}
+                    className="h-9 max-w-full"
+                    aria-label="Amara Okafor demo consultation"
+                  />
+                  <p className="min-w-[12rem] flex-1 text-[11px] leading-relaxed text-[var(--mh-muted)]">
+                    Amara&apos;s two-minute visit: blood pressure, Nurofen, and apixaban. Hear it, transcribe
+                    it, synthesize, then publish to her companion.
+                  </p>
                 </div>
 
                 {bookmarks.length > 0 && (

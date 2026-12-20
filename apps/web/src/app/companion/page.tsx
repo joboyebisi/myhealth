@@ -20,10 +20,12 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { PatientAuthBar } from "@/components/PatientAuthBar";
 import { AskMyHealthTab, VisitsLettersTab } from "@/components/companion/AskAndVisitsTab";
 import { PharmacyShieldTab } from "@/components/companion/PharmacyShieldTab";
 import { TodayCareTab } from "@/components/companion/TodayCareTab";
 import { VitalsAndIceTab } from "@/components/companion/VitalsAndIceTab";
+import { watchPatient } from "@/lib/firebaseClient";
 import {
   addPatientPreVisitQuestion,
   appendMultimodalFinding,
@@ -57,7 +59,50 @@ export default function CompanionPage() {
         setSyncToast(next.lastSyncEvent.message);
       }
     });
-    return unsub;
+    const patientId = initial.activePatientId;
+    void fetch(`/api/knowledge/${patientId}`)
+      .then(async (res) => {
+        if (!res.ok) return;
+        const record = (await res.json()) as { plan?: typeof initial.carePackages[string] };
+        if (!record.plan) return;
+        setState((prev) => {
+          if (!prev) return prev;
+          const current = prev.carePackages[patientId];
+          if (current?.id === record.plan!.id) return prev;
+          if (current?.publishedAt && record.plan!.publishedAt < current.publishedAt) return prev;
+          return saveMyHealthState({
+            ...prev,
+            carePackages: { ...prev.carePackages, [patientId]: record.plan! },
+          });
+        });
+      })
+      .catch(() => {});
+    const stopAuth = watchPatient((user) => {
+      if (!user) return;
+      void user.getIdToken().then(async (token) => {
+        const res = await fetch("/api/me/plan", { headers: { Authorization: `Bearer ${token}` } });
+        if (!res.ok) return;
+        const body = (await res.json()) as { record?: { plan?: typeof initial.carePackages[string] } };
+        const plan = body.record?.plan;
+        if (!plan) return;
+        setState((prev) => {
+          if (!prev) return prev;
+          const patientId = prev.activePatientId;
+          return saveMyHealthState({
+            ...prev,
+            carePackages: {
+              ...prev.carePackages,
+              [patientId]: { ...plan, patientId },
+            },
+          });
+        });
+        setSyncToast("Loaded the plan saved to your Google account.");
+      });
+    });
+    return () => {
+      unsub();
+      stopAuth();
+    };
   }, []);
 
   useEffect(() => {
@@ -159,6 +204,7 @@ export default function CompanionPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
+      <PatientAuthBar />
       {/* Live Clinician Publish Banner */}
       {syncToast && (
         <div

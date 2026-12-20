@@ -62,11 +62,11 @@ export default function HomePage() {
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
             <Link
-              href="/clinician"
+              href="/visit"
               className="inline-flex min-h-[48px] items-center gap-2.5 rounded-2xl bg-[var(--mh-primary)] px-6 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[var(--mh-primary-hover)]"
             >
               <Stethoscope className="h-4 w-4" />
-              <span>Open Clinician Workstation</span>
+              <span>Start a visit</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
 
@@ -148,9 +148,13 @@ export default function HomePage() {
           <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--mh-ink)]">
             <Flame className="h-4 w-4 text-[var(--mh-primary)]" />
             <span>
-              {status?.configured
+              {status?.mode === "LIVE_FIREWORKS"
                 ? `Connected to Fireworks AI (${status.clinicalModel.split("/").pop()})`
-                : "Fireworks MedGemma 2 Ready · Running Deterministic Clinical Sandbox"}
+                : status?.mode === "LOCAL_FALLBACK"
+                  ? "Serving with the local clinical engine"
+                  : status?.mode === "UNVERIFIED"
+                    ? "Fireworks status could not be verified"
+                    : "Fireworks MedGemma 2 Ready · Running Deterministic Clinical Sandbox"}
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5">

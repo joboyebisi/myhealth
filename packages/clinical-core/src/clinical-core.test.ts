@@ -161,6 +161,9 @@ describe("myHealth Clinical Core Safety Suite (2026-12-17)", () => {
       clinicianName: "Dr. Elena Vance",
     });
     expect(extracted.medicationsDraft.length).toBeGreaterThanOrEqual(2);
+    expect(extracted.medicationsDraft.map((med) => med.genericName.toLowerCase())).not.toContain(
+      "ibuprofen"
+    );
 
     const bundle = buildConfirmedFhirBundle({
       encounterId: "enc-test-1",

@@ -1,0 +1,4 @@
+{
+  "installCommand": "npm install --prefix ../..",
+  "buildCommand": "npm run build --prefix ../.. --workspace=@myhealth/clinical-core && next build"
+}

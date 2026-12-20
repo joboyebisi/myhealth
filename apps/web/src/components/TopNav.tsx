@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Activity, Flame, HeartPulse, ShieldCheck, Smartphone, Stethoscope } from "lucide-react";
+import { Activity, Flame, HeartPulse, Mic, ShieldCheck, Smartphone, Stethoscope } from "lucide-react";
 
 interface AiStatus {
   configured: boolean;
@@ -24,6 +24,7 @@ export function TopNav() {
   }, []);
 
   const navItems = [
+    { href: "/visit", label: "Visit", icon: Mic },
     { href: "/clinician", label: "Clinician", icon: Stethoscope },
     { href: "/companion", label: "Patient Companion", icon: Smartphone },
   ];
@@ -41,7 +42,7 @@ export function TopNav() {
                 myHealth
               </span>
               <span className="hidden text-[11px] font-medium text-[var(--mh-muted)] sm:block">
-                MedGemma 2 · Fireworks AI
+                Visit, plan, daily care
               </span>
             </div>
           </Link>
@@ -70,15 +71,23 @@ export function TopNav() {
         <div className="hidden items-center gap-2.5 md:flex">
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-              status?.configured
+              status?.mode === "LIVE_FIREWORKS"
                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-teal-200 bg-[var(--mh-tint)] text-[var(--mh-primary)]"
+                : status?.mode === "LOCAL_FALLBACK"
+                  ? "border-amber-200 bg-amber-50 text-amber-900"
+                  : "border-teal-200 bg-[var(--mh-tint)] text-[var(--mh-primary)]"
             }`}
             title={status?.clinicalModel || "MedGemma 2 on Fireworks AI"}
           >
             <Flame className="h-3.5 w-3.5" />
             <span>
-              {status?.configured ? "Fireworks MedGemma 2 Live" : "MedGemma 2 Ready (Sandbox)"}
+              {status?.mode === "LIVE_FIREWORKS"
+                ? "Fireworks MedGemma 2 Live"
+                : status?.mode === "LOCAL_FALLBACK"
+                  ? "Local clinical engine"
+                  : status?.mode === "UNVERIFIED"
+                    ? "Fireworks status unavailable"
+                    : "MedGemma 2 Ready (Sandbox)"}
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--mh-border)] bg-white px-3 py-1 text-xs font-medium text-[var(--mh-muted)]">

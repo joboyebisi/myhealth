@@ -54,6 +54,205 @@ export function getFireworksConfig(): FireworksRuntimeConfig {
   };
 }
 
+const SERVING_DEPLOYMENT_STATES = new Set(["READY", "PARTIAL_READY"]);
+
+export type FireworksAvailabilityMode =
+  | "DETERMINISTIC_SANDBOX"
+  | "LOCAL_FALLBACK"
+  | "LIVE_FIREWORKS"
+  | "UNVERIFIED";
+
+export interface ModelAvailability {
+  model: string;
+  deploymentState: string | null;
+  listedForInference: boolean;
+  callable: boolean;
+}
+
+export interface FireworksAvailability {
+  mode: FireworksAvailabilityMode;
+  configured: boolean;
+  clinical: ModelAvailability;
+  patient: ModelAvailability;
+  fallback: ModelAvailability;
+  probeError?: string;
+}
+
+interface ListedDeployment {
+  state?: unknown;
+  baseModel?: unknown;
+  model?: unknown;
+}
+
+function unavailableModel(model: string): ModelAvailability {
+  return {
+    model,
+    deploymentState: null,
+    listedForInference: false,
+    callable: false,
+  };
+}
+
+export function resolveAvailabilityMode(
+  configured: boolean,
+  probeOk: boolean,
+  models: ModelAvailability[]
+): FireworksAvailabilityMode {
+  if (!configured) return "DETERMINISTIC_SANDBOX";
+  if (!probeOk) return "UNVERIFIED";
+  if (models.some((model) => model.callable)) return "LIVE_FIREWORKS";
+  return "LOCAL_FALLBACK";
+}
+
+function deploymentModelId(row: ListedDeployment): string {
+  if (typeof row.baseModel === "string" && row.baseModel) return row.baseModel;
+  if (typeof row.model === "string" && row.model) return row.model;
+  return "";
+}
+
+function deploymentStateFor(modelId: string, rows: ListedDeployment[]): string | null {
+  const match = rows.find((row) => deploymentModelId(row) === modelId);
+  return match && typeof match.state === "string" ? match.state : null;
+}
+
+async function readJsonList(
+  url: string,
+  apiKey: string,
+  listKey: string
+): Promise<unknown[]> {
+  const collected: unknown[] = [];
+  let pageToken = "";
+  for (let page = 0; page < 5; page += 1) {
+    const endpoint = new URL(url);
+    endpoint.searchParams.set("pageSize", "100");
+    if (pageToken) endpoint.searchParams.set("pageToken", pageToken);
+    const res = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(8_000),
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      throw new Error(`Fireworks list ${res.status}`);
+    }
+    const body = (await res.json()) as Record<string, unknown>;
+    const rows = body[listKey];
+    if (Array.isArray(rows)) collected.push(...rows);
+    pageToken = typeof body.nextPageToken === "string" ? body.nextPageToken : "";
+    if (!pageToken) break;
+  }
+  return collected;
+}
+
+function describeModel(
+  model: string,
+  deployments: ListedDeployment[],
+  inferenceIds: Set<string>
+): ModelAvailability {
+  const deploymentState = deploymentStateFor(model, deployments);
+  const listedForInference = inferenceIds.has(model);
+  const callable =
+    listedForInference ||
+    (deploymentState !== null && SERVING_DEPLOYMENT_STATES.has(deploymentState));
+  return { model, deploymentState, listedForInference, callable };
+}
+
+/**
+ * Reports whether the configured models can actually serve traffic.
+ * Uses the management deployment list and the inference catalog.
+ * It does not send a completion, so a scale-to-zero replica stays asleep.
+ */
+export async function probeFireworksAvailability(): Promise<FireworksAvailability> {
+  const cfg = getFireworksConfig();
+  const clinical = unavailableModel(cfg.clinicalModel);
+  const patient = unavailableModel(cfg.patientModel);
+  const fallback = unavailableModel(cfg.fallbackModel);
+  if (!cfg.configured) {
+    return {
+      mode: "DETERMINISTIC_SANDBOX",
+      configured: false,
+      clinical,
+      patient,
+      fallback,
+    };
+  }
+
+  const apiKey = process.env.FIREWORKS_API_KEY?.trim() || "";
+  const accountId = process.env.FIREWORKS_ACCOUNT_ID?.trim() || "";
+  try {
+    const inferencePromise = (async () => {
+      const res = await fetch(`${cfg.baseUrl}/models`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: AbortSignal.timeout(8_000),
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`Fireworks list ${res.status}`);
+      const body = (await res.json()) as { data?: unknown[]; models?: unknown[] };
+      if (Array.isArray(body.data)) return body.data;
+      if (Array.isArray(body.models)) return body.models;
+      return [];
+    })();
+    const deploymentPromise = accountId
+      ? readJsonList(
+          `https://api.fireworks.ai/v1/accounts/${accountId}/deployments`,
+          apiKey,
+          "deployments"
+        )
+      : Promise.resolve([]);
+    const [inferenceRows, deploymentRows] = await Promise.all([
+      inferencePromise,
+      deploymentPromise,
+    ]);
+    const inferenceIds = new Set(
+      inferenceRows
+        .map((row) => {
+          if (!row || typeof row !== "object") return "";
+          const id = (row as { id?: unknown }).id;
+          return typeof id === "string" ? id : "";
+        })
+        .filter(Boolean)
+    );
+    const deployments = deploymentRows.filter(
+      (row): row is ListedDeployment => Boolean(row) && typeof row === "object"
+    );
+    const described = {
+      clinical: describeModel(cfg.clinicalModel, deployments, inferenceIds),
+      patient: describeModel(cfg.patientModel, deployments, inferenceIds),
+      fallback: describeModel(cfg.fallbackModel, deployments, inferenceIds),
+    };
+    return {
+      mode: resolveAvailabilityMode(true, true, [
+        described.clinical,
+        described.patient,
+        described.fallback,
+      ]),
+      configured: true,
+      ...described,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Availability probe failed";
+    return {
+      mode: "UNVERIFIED",
+      configured: true,
+      clinical,
+      patient,
+      fallback,
+      probeError: message.slice(0, 180),
+    };
+  }
+}
+
+let availabilityCache: { expiresAt: number; value: FireworksAvailability } | null = null;
+
+export async function getFireworksAvailability(): Promise<FireworksAvailability> {
+  const now = Date.now();
+  if (availabilityCache && availabilityCache.expiresAt > now) {
+    return availabilityCache.value;
+  }
+  const value = await probeFireworksAvailability();
+  availabilityCache = { expiresAt: now + 30_000, value };
+  return value;
+}
+
 export interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
   content:

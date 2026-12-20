@@ -11,7 +11,8 @@ import {
   type SupportedLanguageCode,
   type VitalsSnapshot,
 } from "@myhealth/clinical-core";
-import { callFireworksWithFallback, getFireworksConfig } from "@/lib/fireworksMedgemma";
+import { retrieveBiomedKnowledge } from "@/lib/embeddingGemma";
+import { callFireworksWithFallback, getFireworksAvailability } from "@/lib/fireworksMedgemma";
 
 interface QaBody {
   question: string;
@@ -87,9 +88,19 @@ export async function POST(request: Request) {
       ...getClinicalGuidelineCitations(`${pkg.summaryPlain} ${question}`).slice(0, 2)
     );
 
-    const cfg = getFireworksConfig();
+    const knowledge = await retrieveBiomedKnowledge(question, 1);
+    const knowledgeNote = knowledge[0];
+    if (knowledgeNote) {
+      citations.push({
+        label: `EmbeddingGemma for Biomedicine · ${knowledgeNote.title}`,
+        type: "guideline",
+        excerpt: knowledgeNote.text,
+      });
+    }
 
-    if (cfg.configured) {
+    const availability = await getFireworksAvailability();
+
+    if (availability.mode === "LIVE_FIREWORKS") {
       try {
         const scrubbedQuestion = scrubPiiDeterministic(question).scrubbedText;
         const scrubbedLetter = body.letterText?.trim()
@@ -110,7 +121,8 @@ STRICT SAFETY RULES:
 - NEVER diagnose new conditions, prescribe medicines, or recommend changing doses.
 - Reply warmly in ${langMeta.label} in 2–4 concise, clear sentences.
 - Explicitly mention which record (Visit Summary, Confirmed Medication List, Clinic Letter, or Home Vitals) backs your answer.
-- If the answer is not in their records, say so clearly and advise asking their GP or pharmacist.`,
+- If the answer is not in their records, say so clearly and advise asking their GP or pharmacist.
+- A retrieved medical note is support only. Never change a signed dose from it.`,
             },
             {
               role: "user",
@@ -191,6 +203,10 @@ Patient Question: ${scrubbedQuestion}`,
       answer = `Based on your Visit Summary from ${pkg.visitDate} with ${pkg.clinicianName}: ${pkg.summaryPlain} If your question goes beyond what was documented at that visit, please check with your clinic or pharmacist.`;
     }
 
+    if (knowledgeNote) {
+      answer += ` Related note (${knowledgeNote.title}): ${knowledgeNote.text}`;
+    }
+
     return NextResponse.json({
       redFlag,
       answer,
@@ -198,7 +214,10 @@ Patient Question: ${scrubbedQuestion}`,
       nonDiagnosticBoundaryTriggered: false,
       meta: {
         inferenceSource: "LOCAL_CLINICAL_ENGINE",
-        modelLabel: "Grounded Care Plan Responder",
+        modelLabel:
+          knowledgeNote?.method === "embeddinggemma-biomed"
+            ? "EmbeddingGemma for Biomedicine"
+            : "Grounded Care Plan Responder",
         latencyMs: Date.now() - started,
         zdrEnforced: true,
       },

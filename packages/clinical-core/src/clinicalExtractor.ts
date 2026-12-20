@@ -122,25 +122,75 @@ export function getClinicalGuidelineCitations(text: string): SourceCitation[] {
   return GUIDELINE_RULES.filter((r) => r.pattern.test(text)).map((r) => r.citation);
 }
 
+const NOT_A_PRESCRIPTION =
+  /\b(avoid|stop|stopped|never|allergic|allergy|reaction|swelling|do not|don't|must not|not take|after)\b/i;
+
+function drugMentions(transcript: string): Array<{ index: number; length: number }> {
+  const spans: Array<{ index: number; length: number }> = [];
+  const names = DRUG_KNOWLEDGE_CATALOG.flatMap((entry) => [entry.generic, ...entry.brands]);
+  for (const name of names) {
+    const re = new RegExp(`\\b${name}\\b`, "gi");
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(transcript))) {
+      spans.push({ index: match.index, length: match[0].length });
+    }
+  }
+  return spans.sort((a, b) => a.index - b.index);
+}
+
+/** Words that belong to this medicine, not the next drug in the same sentence. */
+function clauseForDrug(
+  transcript: string,
+  start: number,
+  spans: Array<{ index: number; length: number }>
+): string {
+  const next = spans.find((span) => span.index > start);
+  const previous = [...spans].reverse().find((span) => span.index + span.length <= start);
+  let from = Math.max(previous ? previous.index + previous.length : 0, start - 48);
+  const before = transcript.slice(from, start);
+  const breakAt = Math.max(
+    before.lastIndexOf("."),
+    before.lastIndexOf("!"),
+    before.lastIndexOf("?"),
+    before.lastIndexOf("\n")
+  );
+  if (breakAt >= 0) from += breakAt + 1;
+  let to = next ? next.index : Math.min(transcript.length, start + 96);
+  const after = transcript.slice(start, to);
+  const sentenceEnd = after.search(/[.!?\n]/);
+  if (sentenceEnd >= 0) to = start + sentenceEnd;
+  return transcript.slice(from, to);
+}
+
 export function extractMedicationsFromTranscript(transcript: string): MedicationInstruction[] {
-  const lower = transcript.toLowerCase();
   const found: MedicationInstruction[] = [];
+  const spans = drugMentions(transcript);
 
   for (const entry of DRUG_KNOWLEDGE_CATALOG) {
-    const namesToCheck = [entry.generic, ...entry.brands];
-    const matched = namesToCheck.find((n) => new RegExp(`\\b${n}\\b`, "i").test(lower));
-    if (!matched) continue;
+    const names = [entry.generic, ...entry.brands];
+    const mentions = spans.filter((span) =>
+      names.some((name) => transcript.slice(span.index, span.index + span.length).toLowerCase() === name)
+    );
+    const clause = mentions
+      .map((span) => clauseForDrug(transcript, span.index, spans))
+      .find((text) => {
+        const nameAt = text.toLowerCase().search(new RegExp(`\\b(?:${names.join("|")})\\b`));
+        const before = nameAt > 0 ? text.slice(0, nameAt) : "";
+        return (
+          !NOT_A_PRESCRIPTION.test(before) &&
+          /(\d+(?:\.\d+)?)\s*(mg|mcg|ml|units)\b/i.test(text)
+        );
+      });
+    if (!clause) continue;
 
-    // Look near the medication name for strength & schedule
-    const idx = lower.indexOf(matched.toLowerCase());
-    const windowText = transcript.slice(Math.max(0, idx - 30), Math.min(transcript.length, idx + 140));
-    const strengthMatch = windowText.match(/(\d+(?:\.\d+)?)\s*(mg|mcg|ml|units)\b/i);
+    const strengthMatch = clause.match(/(\d+(?:\.\d+)?)\s*(mg|mcg|ml|units)\b/i);
     const strengthMg = strengthMatch ? Number(strengthMatch[1]) : 0;
     const strengthUnit = (strengthMatch?.[2]?.toLowerCase() ?? "mg") as MedicationInstruction["strengthUnit"];
+    if (!strengthMg) continue;
 
-    const isMr = /\b(modified[\s-]release|slow[\s-]release|mr|sr|xl)\b/i.test(windowText);
-    const isTwiceDaily = /\b(twice\s*(?:a\s*)?day|bd|bid|morning\s*and\s*evening)\b/i.test(windowText);
-    const isEvening = /\b(at\s*night|evening|bedtime|nocte)\b/i.test(windowText);
+    const isMr = /\b(modified[\s-]release|slow[\s-]release|mr|sr|xl)\b/i.test(clause);
+    const isTwiceDaily = /\b(twice\s*(?:a\s*)?day|bd|bid|morning\s*and\s*evening)\b/i.test(clause);
+    const isEvening = /\b(at\s*night|evening|bedtime|nocte)\b/i.test(clause);
 
     const scheduleTimes = isTwiceDaily
       ? ["08:00", "20:00"]
@@ -164,7 +214,7 @@ export function extractMedicationsFromTranscript(transcript: string): Medication
       id: `med-${entry.generic.replace(/\s+/g, "-")}-${found.length + 1}`,
       genericName: entry.generic.charAt(0).toUpperCase() + entry.generic.slice(1),
       brandNames: entry.brands.map((b) => b.charAt(0).toUpperCase() + b.slice(1)),
-      strengthMg: strengthMg || (entry.generic === "apixaban" ? 5 : entry.generic === "ramipril" ? 5 : 10),
+      strengthMg,
       strengthUnit,
       form: isMr
         ? "modified-release"
