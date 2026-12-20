@@ -2,9 +2,11 @@
 
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import {
+  createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   type User,
@@ -41,6 +43,16 @@ export async function signInWithGoogle(): Promise<User> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
   const result = await signInWithPopup(getAuth(app()), provider);
+  return result.user;
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  const result = await signInWithEmailAndPassword(getAuth(app()), email.trim(), password);
+  return result.user;
+}
+
+export async function createEmailAccount(email: string, password: string): Promise<User> {
+  const result = await createUserWithEmailAndPassword(getAuth(app()), email.trim(), password);
   return result.user;
 }
 
