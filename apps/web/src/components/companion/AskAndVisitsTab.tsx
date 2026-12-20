@@ -165,7 +165,7 @@ export function VisitsLettersTab({
             onClick={() => setLetterText(initialLetter)}
             className="text-xs font-semibold text-[var(--mh-primary)] hover:underline"
           >
-            Load sample clinic letter
+            Restore signed letter
           </button>
           <button
             type="button"

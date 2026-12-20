@@ -1,0 +1,9 @@
+This is myHealth. A clinician signs in with their own email. Their clinic list starts empty. No one else's patients are waiting there.
+
+They add a patient, using the email that patient already uses for myHealth. During the visit, the consultation is captured. The notes keep the medicine names, the doses, and the warning.
+
+myHealth drafts the care plan. The clinician reads it, then signs it. The signed plan goes only to that patient's account.
+
+The patient signs in on their own. They see a plain letter, today's doses, and a pharmacy check before they collect anything new. If it sounds like an emergency, the app does not ask a model. It tells them to call nine nine nine.
+
+The clinician signs off. The patient leaves with the plan.

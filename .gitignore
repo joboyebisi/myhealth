@@ -28,6 +28,7 @@ apps/web/data/
 
 # Voice-build scraps and Supabase CLI cache
 apps/web/public/demo/_voice_build/
+docs/demo/_voice_build/
 supabase/.temp/
 
 # OS & Logs
