@@ -55,7 +55,6 @@ import { ClinicalDecisionRail } from "@/components/clinician/ClinicalDecisionRai
 import {
   appendMultimodalFinding,
   bindClinicOwner,
-  getSampleTranscriptForPatient,
   loadMyHealthState,
   publishCarePlanToPatient,
   saveMyHealthState,
@@ -253,7 +252,7 @@ function ClinicianDesk({ session }: { session: EmailSession }) {
   const handleSelectPatient = (id: string) => {
     const updated = saveMyHealthState({ ...state, activePatientId: id });
     setState(updated);
-    setRawTranscript(getSampleTranscriptForPatient(id));
+    setRawTranscript("");
     setSynthesis(null);
     setEditableSoap(null);
     setEditableMeds([]);
@@ -796,12 +795,10 @@ function ClinicianDesk({ session }: { session: EmailSession }) {
                       )}
                       <button
                         type="button"
-                        onClick={() =>
-                          setRawTranscript(getSampleTranscriptForPatient(activePatient.id))
-                        }
+                        onClick={() => setRawTranscript("")}
                         className="text-[11px] font-semibold text-[var(--mh-primary)] hover:underline"
                       >
-                        Reset case transcript
+                        Clear transcript
                       </button>
                     </div>
                   </div>

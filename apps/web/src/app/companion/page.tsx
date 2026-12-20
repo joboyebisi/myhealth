@@ -33,7 +33,6 @@ import {
   addPatientPreVisitQuestion,
   appendMultimodalFinding,
   appendPatientAdherence,
-  getSampleLetterForPatient,
   bindClinicOwner,
   logPatientSideEffect,
   updatePatientVitals,
@@ -140,7 +139,7 @@ function CompanionHome({ session }: { session: EmailSession }) {
 
   const carePackage = state.carePackages[activePatient.id];
   const adherenceLogs = state.adherenceLogs[activePatient.id] ?? [];
-  const sampleLetter = getSampleLetterForPatient(activePatient.id);
+  const signedLetter = carePackage?.followUpLetter ?? "";
 
   const speakText = (text: string, langCode: SupportedLanguageCode = language) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -283,7 +282,7 @@ function CompanionHome({ session }: { session: EmailSession }) {
             <VisitsLettersTab
               patient={activePatient}
               carePackage={carePackage}
-              initialLetter={sampleLetter}
+              initialLetter={signedLetter}
               language={language}
               onLanguageChange={setLanguage}
               onAddPreVisitQuestion={handleAddPreVisitQuestion}
@@ -295,7 +294,7 @@ function CompanionHome({ session }: { session: EmailSession }) {
             <AskMyHealthTab
               patient={activePatient}
               carePackage={carePackage}
-              letterText={sampleLetter}
+              letterText={signedLetter}
               language={language}
               onSpeak={speakText}
             />

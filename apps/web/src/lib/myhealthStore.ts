@@ -9,7 +9,6 @@
  */
 
 import {
-  SAMPLE_CLINICAL_CASES,
   type AdherenceLog,
   type CarePackage,
   type FhirBundle,
@@ -56,55 +55,6 @@ export function emptyClinicState(): MyHealthState {
 
 function storageKey(): string {
   return `myhealth.clinic.v2.${clinicOwnerUid || "unsigned"}`;
-}
-
-function buildInitialState(): MyHealthState {
-  const patients = SAMPLE_CLINICAL_CASES.map((c) => c.patient);
-  const carePackages: Record<string, CarePackage> = {};
-  const adherenceLogs: Record<string, AdherenceLog[]> = {};
-  const sideEffects: Record<string, SideEffectLog[]> = {};
-  const multimodalFindings: Record<string, MultimodalFinding[]> = {};
-
-  for (const c of SAMPLE_CLINICAL_CASES) {
-    carePackages[c.patient.id] = c.initialCarePackage;
-    adherenceLogs[c.patient.id] = [];
-    sideEffects[c.patient.id] = [];
-    multimodalFindings[c.patient.id] = [];
-  }
-
-  // Realistic initial morning adherence & patient signal for Amara Okafor
-  adherenceLogs["pat-amara-okafor"] = [
-    {
-      id: "log-init-1",
-      medId: "med-bisoprolol-2p5",
-      medName: "Bisoprolol",
-      scheduledFor: "08:00",
-      status: "TAKEN",
-      confirmedVia: "phone_tap",
-      loggedAt: "2026-12-17T08:05:00Z",
-    },
-  ];
-  sideEffects["pat-amara-okafor"] = [
-    {
-      id: "se-init-1",
-      patientId: "pat-amara-okafor",
-      symptomText: "Mild aching in right knee when climbing stairs; avoided Nurofen per warning.",
-      severity: "mild",
-      linkedMedIds: ["med-apixaban-5"],
-      sharedWithClinician: true,
-      loggedAt: "2026-12-17T07:40:00Z",
-    },
-  ];
-
-  return {
-    activePatientId: patients[0].id,
-    patients,
-    carePackages,
-    adherenceLogs,
-    sideEffects,
-    multimodalFindings,
-    fhirBundles: {},
-  };
 }
 
 let channelInstance: BroadcastChannel | null = null;
@@ -182,16 +132,6 @@ export function subscribeMyHealthState(onUpdate: (state: MyHealthState) => void)
     ch?.removeEventListener("message", handleChannel);
     window.removeEventListener("storage", handleStorage);
   };
-}
-
-export function getSampleTranscriptForPatient(patientId: string): string {
-  const found = SAMPLE_CLINICAL_CASES.find((c) => c.patient.id === patientId);
-  return found?.sampleTranscript ?? "";
-}
-
-export function getSampleLetterForPatient(patientId: string): string {
-  const found = SAMPLE_CLINICAL_CASES.find((c) => c.patient.id === patientId);
-  return found?.sampleClinicLetter ?? "";
 }
 
 export function updatePatientVitals(

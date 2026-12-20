@@ -14,10 +14,10 @@ import {
   evaluateDoseSafety,
   isValidNhsNumber,
   parseGs1DataMatrix,
-  SAMPLE_CLINICAL_CASES,
   scrubPiiDeterministic,
   verifyPharmacyScan,
 } from "./index.js";
+import { SAMPLE_CLINICAL_CASES } from "./sampleCases.js";
 
 describe("myHealth Clinical Core Safety Suite (2026-12-17)", () => {
   it("validates UK NHS numbers using Modulus-11 and scrubs HIPAA Safe Harbor identifiers", () => {
